@@ -9,7 +9,9 @@
 //   ("Ana: ❤️ a Cena japonés").
 // - POST { daily: true, secret }: la llama el servidor cada mañana (ver 0010_automatico.sql).
 //   Avisa de los gastos fijos que se han apuntado solos, el lunes manda el resumen de la
-//   semana y el día 1 el del mes (con el saldo entre los dos).
+//   semana y el día 1 el del mes (con el saldo entre los dos). Si toca saldar (50 € o más,
+//   o 30 días sin quedar en paz) lo recuerda como mucho una vez por semana, y el 1 de enero
+//   avisa de que el resumen del año ya está listo.
 // - POST ?pago=CLAVE { importe, tienda, tarjeta }: la llama el atajo del iPhone al pagar con
 //   Apple Pay (ver 0012_pagos_apple_pay.sql). Guarda el pago por confirmar y avisa a quien pagó
 //   («Toca para apuntarlo»); al tocar el aviso se abre la app con el gasto relleno.
@@ -416,7 +418,7 @@ export const monthName = (month: string) => {
 export const joinList = (items: string[]) => (items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' y ' + items[items.length - 1]);
 
 /** ¿Se manda este resumen? Solo una vez por espacio y periodo, aunque el trabajo se repita. */
-async function firstTime(admin: SupabaseClient, h: string, kind: 'week' | 'month', period: string) {
+async function firstTime(admin: SupabaseClient, h: string, kind: 'week' | 'month' | 'settle' | 'year', period: string) {
   const { data } = await admin
     .from('push_digests')
     .upsert({ household_id: h, kind, period }, { onConflict: 'household_id,kind,period', ignoreDuplicates: true })
@@ -556,16 +558,102 @@ async function dailyFor(admin: SupabaseClient, h: string, today: string) {
       sent += summarySubs.length;
     }
   }
+
+  // 4. Toca saldar: como mucho una vez por semana (de lunes a domingo). El día 1 no, que ya
+  //    va el saldo en el resumen del mes.
+  if (memberList.length === 2 && d !== 1) {
+    const { expenses, settlements } = await balanceRows(admin, h);
+    const reminder = settleReminder(memberList[0], memberList[1], expenses, settlements, today);
+    if (reminder && (await firstTime(admin, h, 'settle', addDaysIso(today, -((weekday + 6) % 7))))) {
+      await send(admin, summarySubs, reminder);
+      sent += summarySubs.length;
+    }
+  }
+
+  // 5. El 1 de enero: el resumen del año que acaba de terminar ya está en Inicio.
+  if (m === 1 && d === 1) {
+    const year = String(y - 1);
+    const rows = await spentIn(`${year}-01-01`, `${y}-01-01`);
+    if (rows.length > 0 && (await firstTime(admin, h, 'year', year))) {
+      const total = rows.reduce((t, r) => t + r.amount_cents, 0);
+      await send(admin, summarySubs, {
+        title: `Vuestro ${year}, en historia ✨`,
+        body: `${fmt(total)} en común en ${rows.length} gastos. Lo que más, mes a mes, vuestro sitio favorito… Ábrelo en Inicio.`,
+        tag: 'año-' + year,
+        url: '/',
+      });
+      sent += summarySubs.length;
+    }
+  }
   return sent;
+}
+
+/** A partir de este saldo se recuerda saldar (50 €), y con menos, tras estos días. Igual que src/lib/settleUp.ts. */
+export const SETTLE_AMOUNT_CENTS = 5000;
+export const SETTLE_DAYS = 30;
+const SETTLE_MIN_CENTS = 100;
+
+type BalanceExpense = { amount_cents: number; owed_cents: number | null; paid_by: string; spent_on?: string };
+type BalanceSettlement = { amount_cents: number; from_user: string; to_user: string; paid_on?: string };
+
+async function balanceRows(admin: SupabaseClient, h: string) {
+  const expenses = await allRows<BalanceExpense>((from, to) =>
+    admin.from('expenses').select('amount_cents, owed_cents, paid_by, spent_on').eq('household_id', h).order('id').range(from, to));
+  const settlements = await allRows<BalanceSettlement>((from, to) =>
+    admin.from('settlements').select('amount_cents, from_user, to_user, paid_on').eq('household_id', h).order('id').range(from, to));
+  return { expenses, settlements };
+}
+
+/** Lo que `b` le debe a `a` (negativo: a le debe a b), sin redondear. */
+function owedTo(a: string, expenses: BalanceExpense[], settlements: BalanceSettlement[]): number {
+  let owed = 0;
+  for (const e of expenses) {
+    const part = e.owed_cents ?? e.amount_cents / 2;
+    owed += e.paid_by === a ? part : -part;
+  }
+  for (const s of settlements) {
+    if (s.from_user === a) owed += s.amount_cents;
+    else if (s.to_user === a) owed -= s.amount_cents;
+  }
+  return owed;
+}
+
+/** Aviso para saldar (o null si no toca): 50 € o más pendientes, o 30 días sin quedar en paz. */
+export function settleReminder(
+  a: { user_id: string; display_name: string },
+  b: { user_id: string; display_name: string },
+  expenses: BalanceExpense[],
+  settlements: BalanceSettlement[],
+  today: string,
+): Message | null {
+  const cents = Math.round(Math.abs(owedTo(a.user_id, expenses, settlements)));
+  if (cents < SETTLE_MIN_CENTS) return null; // incluye el medio céntimo que queda al saldar un importe impar
+  // Desde cuándo hay saldo pendiente: la última vez que el saldo pasó por cero.
+  const steps = [
+    ...expenses.map((e) => ({ date: e.spent_on ?? today, order: 0, e })),
+    ...settlements.map((s) => ({ date: s.paid_on ?? today, order: 1, s })),
+  ].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.order - y.order));
+  let running = 0;
+  let since: string | null = null;
+  for (const step of steps) {
+    running += 'e' in step ? owedTo(a.user_id, [step.e], []) : owedTo(a.user_id, [], [step.s]);
+    if (Math.abs(running) <= 0.5) since = null;
+    else if (since == null) since = step.date;
+  }
+  const days = since ? Math.max(0, Math.round((Date.parse(today) - Date.parse(since)) / 86_400_000)) : 0;
+  if (cents < SETTLE_AMOUNT_CENTS && days < SETTLE_DAYS) return null;
+  return {
+    title: cents < SETTLE_AMOUNT_CENTS ? `Lleváis ${days} días sin saldar` : 'Toca saldar cuentas 🤝',
+    body: `${balanceSentence(a, b, expenses, settlements)} Cuando os lo paséis, tocad «Ya está saldado» en Inicio.`,
+    tag: 'saldar-' + today,
+    url: '/',
+  };
 }
 
 /** "Para quedar en paz, Ana le pasa 34,20 € a Alvaro" o "Estáis en paz", igual que el saldo de la app. */
 async function balanceText(admin: SupabaseClient, h: string, members: { user_id: string; display_name: string }[]) {
   const [a, b] = members;
-  const expenses = await allRows<{ amount_cents: number; owed_cents: number | null; paid_by: string }>((from, to) =>
-    admin.from('expenses').select('amount_cents, owed_cents, paid_by').eq('household_id', h).order('id').range(from, to));
-  const settlements = await allRows<{ amount_cents: number; from_user: string; to_user: string }>((from, to) =>
-    admin.from('settlements').select('amount_cents, from_user, to_user').eq('household_id', h).order('id').range(from, to));
+  const { expenses, settlements } = await balanceRows(admin, h);
   return balanceSentence(a, b, expenses, settlements);
 }
 
@@ -585,7 +673,8 @@ export function balanceSentence(
     if (s.from_user === a.user_id) owedToA += s.amount_cents;
     else if (s.to_user === a.user_id) owedToA -= s.amount_cents;
   }
-  const cents = Math.round(Math.abs(owedToA));
+  // Medio céntimo justo (tras saldar un importe impar a medias) ya es estar en paz, como en la app.
+  const cents = Math.abs(owedToA) <= 0.5 ? 0 : Math.round(Math.abs(owedToA));
   if (cents === 0) return 'Estáis en paz.';
   return owedToA > 0
     ? `Para quedar en paz, ${b.display_name} le pasa ${fmt(cents)} a ${a.display_name}.`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDaysIso, addMonth, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody,
+  addDaysIso, addMonth, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody, settleReminder,
   type NewExpense,
 } from './index';
 
@@ -121,5 +121,32 @@ describe('retos de pareja', () => {
     expect(challengeHalfway('2026-11-01', '2026-11-30', '2026-12-01')).toBe(false);
     expect(challengeHalfway('2026-10-29', '2026-11-04', '2026-11-01')).toBe(true);
     expect(challengeHalfway('2026-10-29', '2026-10-31', '2026-10-31')).toBe(false);
+  });
+});
+
+describe('aviso para saldar', () => {
+  const a = { user_id: 'a', display_name: 'Alvaro' };
+  const b = { user_id: 'b', display_name: 'Patri' };
+  const e = (amount_cents: number, paid_by: string, spent_on: string) => ({ amount_cents, owed_cents: null, paid_by, spent_on });
+
+  it('avisa con 50 € o más pendientes', () => {
+    const m = settleReminder(a, b, [e(12000, 'a', '2026-11-20')], [], '2026-11-21');
+    expect(m?.title).toBe('Toca saldar cuentas 🤝');
+    expect(clean(m!.body)).toBe('Para quedar en paz, Patri le pasa 60,00 € a Alvaro. Cuando os lo paséis, tocad «Ya está saldado» en Inicio.');
+  });
+  it('con poco, solo a los 30 días desde la última vez en paz', () => {
+    const expenses = [e(2000, 'a', '2026-09-01'), e(2000, 'b', '2026-09-05'), e(2000, 'b', '2026-10-10')];
+    expect(settleReminder(a, b, expenses, [], '2026-11-08')).toBeNull();
+    expect(settleReminder(a, b, expenses, [], '2026-11-09')?.title).toBe('Lleváis 30 días sin saldar');
+  });
+  it('saldar un importe impar deja medio céntimo, que ya es estar en paz', () => {
+    const settled = [{ amount_cents: 618, from_user: 'b', to_user: 'a', paid_on: '2026-10-05' }];
+    expect(balanceSentence(a, b, [e(1235, 'a', '2026-10-01')], settled)).toBe('Estáis en paz.');
+    // Un gasto pequeño después no hace saltar «Lleváis N días» contando desde octubre.
+    expect(settleReminder(a, b, [e(1235, 'a', '2026-10-01'), e(300, 'a', '2026-11-20')], settled, '2026-11-25')).toBeNull();
+  });
+  it('nada si estáis en paz o es menos de 1 €', () => {
+    expect(settleReminder(a, b, [e(20000, 'a', '2026-01-01')], [{ amount_cents: 10000, from_user: 'b', to_user: 'a', paid_on: '2026-01-02' }], '2026-11-01')).toBeNull();
+    expect(settleReminder(a, b, [e(150, 'a', '2026-01-01')], [], '2026-11-01')).toBeNull();
   });
 });

@@ -17,11 +17,13 @@ import { Avatar, CategoryIcon, CountUp, celebrate, EmptyState, MonthNav, Notice,
 import { ExpenseForm } from './lazy';
 import Challenges from './Challenges';
 import Duplicates from './Duplicates';
+import SettleReminder from './SettleReminder';
 import FixedSuggestions from './FixedSuggestions';
 import { ExpenseRow } from './ExpenseRow';
 import { useListMotion } from './motion';
 import { Icon, type IconName } from './icons';
-import { hasStory, MonthRecap } from './MonthStory';
+import { hasStory, MonthRecap, YearRecap } from './MonthStory';
+import { hasYearStory, yearToOffer } from '../lib/yearStory';
 import { ForecastInfo } from './ForecastInfo';
 
 const go = (view: string) => () => {
@@ -44,6 +46,10 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
   // Los primeros días del mes se ofrece la historia del anterior; en meses pasados, la de ese mes.
   const storyMonth = isCurrent ? (Number(today().slice(8)) <= 10 ? addMonths(month, -1) : null) : month;
   const offerStory = storyMonth != null && hasStory(props, storyMonth);
+  // A final de año (y en enero), el resumen del año entero.
+  const offerYear = isCurrent ? yearToOffer(today()) : null;
+  const yearReady = offerYear != null && hasYearStory(data, offerYear);
+  const [showYear, setShowYear] = useState(false);
 
   const monthExpenses = data.expenses.filter((e) => monthOf(e.spent_on) === month);
   const rows = monthlySummary(month, data.categories, data.expenses, data.budgets);
@@ -86,6 +92,17 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
             {alerts.map((a) => (
               <Notice key={a.category.id} kind={a.spentCents > a.budgetCents ? 'over' : 'warn'}>{alertText(a)}</Notice>
             ))}
+            {isCurrent && <SettleReminder {...props} />}
+            {yearReady && (
+              <button className="story-card story-card-year" onClick={() => setShowYear(true)}>
+                <span className="story-card-icon"><Icon name="star" /></span>
+                <span className="grow">
+                  <strong>Vuestro {offerYear}, en historia</strong>
+                  <span>El año entero: lo que más, mes a mes, vuestro sitio y mucho más.</span>
+                </span>
+                <Icon name="play" />
+              </button>
+            )}
             {offerStory && (
               <button className="story-card" onClick={() => setStory(storyMonth)}>
                 <span className="story-card-icon"><Icon name="sparkles" /></span>
@@ -146,6 +163,7 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
 
       {editing && <ExpenseForm {...props} expense={editing} onClose={() => setEditing(null)} />}
       {story && <MonthRecap {...props} month={story} onClose={() => setStory(null)} />}
+      {showYear && offerYear && <YearRecap {...props} year={offerYear} onClose={() => setShowYear(false)} />}
     </>
   );
 }

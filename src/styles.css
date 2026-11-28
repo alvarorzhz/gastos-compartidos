@@ -862,6 +862,10 @@ button.row-main:active:not(:disabled) { transform: none; }
 .notice-success { background: var(--positive-soft); }
 .notice-success > .icon { color: var(--positive); }
 .notice button { flex: none; }
+.settle-reminder .settle-icon { font-size: 1.35rem; line-height: 1; }
+.settle-reminder strong { display: block; font-size: var(--fs-md); }
+.settle-reminder p { margin: 2px 0 0; }
+.settle-actions { margin-top: var(--s2); gap: var(--s2); }
 
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s2); padding: var(--s8) var(--s4); }
 .empty-state > button { margin-top: var(--s2); }
@@ -1447,6 +1451,8 @@ span.cancel-check { display: inline-block; }
 .theme-trips { --story-a: #1c9bd1; --story-b: #253f8f; }
 .theme-calm { --story-a: #3a4aa8; --story-b: #111833; }
 .theme-outro { --story-a: #1c1c2e; --story-b: #0d5e58; }
+.theme-months { --story-a: #c2402f; --story-b: #4a1f6b; }
+.theme-budgetYear { --story-a: #0f8f8a; --story-b: #3a2a7a; }
 
 .story-bars {
   display: flex;
@@ -1507,6 +1513,7 @@ span.cancel-check { display: inline-block; }
 .story-col-value { font-size: var(--fs-xs); font-weight: 700; opacity: 0; white-space: nowrap; }
 .story-col.on .story-col-value { opacity: 1; }
 .story-col-label { font-size: var(--fs-xs); font-weight: 600; opacity: 0.8; text-transform: capitalize; }
+.story-cols.tight { gap: 4px; }
 @keyframes grow-up { from { transform: scaleY(0); } }
 
 /* Barras horizontales (categorías, huchas) */
@@ -1581,6 +1588,7 @@ span.cancel-check { display: inline-block; }
   background: linear-gradient(120deg, #0f8a7e, #5b3fc9 60%, #d4407c);
   box-shadow: var(--shadow-2);
 }
+.story-card-year { background: linear-gradient(120deg, #c2402f, #7a4fe0 55%, #1663c7); }
 .story-card strong { display: block; font-size: var(--fs-md); }
 .story-card .grow > span { display: block; font-size: var(--fs-sm); opacity: 0.9; }
 .story-card-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; background: rgb(255 255 255 / 0.2); }
