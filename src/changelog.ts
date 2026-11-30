@@ -18,6 +18,17 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.31.0',
+    date: '2026-11-28',
+    changes: [
+      { kind: 'nuevo', text: 'Aviso para saldar: cuando uno le debe al otro 50 € o más, o lleváis 30 días sin quedar en paz, sale un aviso en Inicio. Con «Ya está saldado» se anota el pago por el saldo entero y volvéis a cero; con «Más tarde» no vuelve a salir en una semana.' },
+      { kind: 'nuevo', text: 'Si tenéis activados los avisos en el móvil, también os lo recuerda allí, como mucho una vez por semana.' },
+      { kind: 'nuevo', text: 'Resumen del año, contado en pantallas como la historia del mes: cuánto gastasteis en común, el mes más caro y el más tranquilo, la categoría y el sitio estrella, el gasto más gordo, cuántos meses cumplisteis el presupuesto, quién puso el dinero, huchas, compra y viajes.' },
+      { kind: 'mejora', text: 'El resumen del año sale en Inicio desde el 15 de diciembre y durante todo enero (el 1 de enero llega un aviso al móvil), y siempre se puede ver en Presupuesto → «Resumen de» y el año.' },
+      { kind: 'correccion', text: 'Al anotar lo que os habéis pasado con un saldo de medio céntimo (un gasto impar a medias), ya no queda «0,01 €» pendiente: os quedáis en paz y sale el confeti.' },
+    ],
+  },
+  {
     version: '3.30.0',
     date: '2026-11-23',
     changes: [

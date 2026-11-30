@@ -31,6 +31,9 @@ export function balanceFor(me: string, expenses: Expense[], settlements: Settlem
  * con medio céntimo, Math.round daría 6,18 € a quien le deben y 6,17 € a quien debe.
  */
 export function roundBalance(cents: number): number {
+  // Medio céntimo justo cuenta como estar en paz: tras pasar 6,18 € por un saldo de 6,175 €
+  // queda −0,005 € y, si no, saldría «le pasas 0,01 €» y nunca se llegaría a cero.
+  if (Math.abs(cents) <= 0.5) return 0;
   return Math.sign(cents) * Math.round(Math.abs(cents)) + 0;
 }
 

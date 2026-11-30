@@ -2,7 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent as 
 import { categoryStyle } from '../lib/categoryStyle';
 import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
 import { formatEuros } from '../lib/money';
-import { monthStory, WEEKDAYS, weekdayOf, type StorySlide } from '../lib/monthStory';
+import { monthStory, WEEKDAYS, weekdayOf, type MonthStory, type StorySlide } from '../lib/monthStory';
+import { yearStory } from '../lib/yearStory';
 import { nameOf, partnerOf } from '../lib/people';
 import { ShoppingItemsContext } from '../lib/useShopping';
 import { personTone, type ViewProps } from './common';
@@ -23,12 +24,41 @@ const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR
 const big = (cents: number) => euros.format(Math.round(cents / 100));
 
 const monthName = (month: string) => formatMonth(month).split(' ')[0].toLowerCase();
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** De qué periodo es la historia: un mes o un año entero. */
+interface Period {
+  /** "2026-11-01" o "2026". */
+  key: string;
+  /** Lo que sale arriba: "Noviembre 2026" o "2026". */
+  title: string;
+  /** Dentro de las frases: "noviembre" o "2026". */
+  label: string;
+  prevLabel: string;
+  unit: 'mes' | 'año';
+}
+
+const monthPeriod = (month: string): Period => ({
+  key: month, title: formatMonth(month), label: monthName(month), prevLabel: monthName(addMonths(month, -1)), unit: 'mes',
+});
+const yearPeriod = (year: string): Period => ({ key: year, title: year, label: year, prevLabel: String(Number(year) - 1), unit: 'año' });
 
 /** Historia del mes y, al acabar, el resumen en cifras si se pide. */
 export function MonthRecap(props: ViewProps & { month: string; onClose: () => void }) {
   const [numbers, setNumbers] = useState(false);
+  const items = useContext(ShoppingItemsContext);
+  const { data, me, month } = props;
+  const story = useMemo(() => monthStory(data, me, month, items, today()), [data, me, month, items]);
   if (numbers) return <MonthCloseSheet {...props} />;
-  return <MonthStoryViewer {...props} onNumbers={() => setNumbers(true)} />;
+  return <StoryViewer {...props} story={story} period={monthPeriod(month)} onNumbers={() => setNumbers(true)} />;
+}
+
+/** Resumen del año contado en pantallas, como la historia del mes. */
+export function YearRecap(props: ViewProps & { year: string; onClose: () => void }) {
+  const items = useContext(ShoppingItemsContext);
+  const { data, me, year } = props;
+  const story = useMemo(() => yearStory(data, me, year, items, today()), [data, me, year, items]);
+  return <StoryViewer {...props} story={story} period={yearPeriod(year)} />;
 }
 
 /** ¿Hay algo que contar de ese mes? */
@@ -47,9 +77,7 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-function MonthStoryViewer({ data, me, month, onClose, onNumbers }: ViewProps & { month: string; onClose: () => void; onNumbers: () => void }) {
-  const items = useContext(ShoppingItemsContext);
-  const story = useMemo(() => monthStory(data, me, month, items, today()), [data, me, month, items]);
+function StoryViewer({ data, me, story, period, onClose, onNumbers }: ViewProps & { story: MonthStory; period: Period; onClose: () => void; onNumbers?: () => void }) {
   const slides = story.slides;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -150,7 +178,7 @@ function MonthStoryViewer({ data, me, month, onClose, onNumbers }: ViewProps & {
   }
 
   if (!slide) return null;
-  const title = `Historia de ${formatMonth(month).toLowerCase()}`;
+  const title = period.unit === 'año' ? `Vuestro ${period.title}, en historia` : `Historia de ${period.title.toLowerCase()}`;
 
   return (
     <div className="story-backdrop">
@@ -176,7 +204,7 @@ function MonthStoryViewer({ data, me, month, onClose, onNumbers }: ViewProps & {
         <header className="story-top">
           <span className="story-brand">
             <img src="/icon.svg" alt="" />
-            {formatMonth(month)}
+            {period.title}
             {story.partial && <span className="story-tag">hasta hoy</span>}
           </span>
           {!reduced && index < last && (
@@ -197,10 +225,10 @@ function MonthStoryViewer({ data, me, month, onClose, onNumbers }: ViewProps & {
           onContextMenu={(e) => e.preventDefault()}
         >
           <div className="story-slide" key={index} role="group" aria-roledescription="pantalla" aria-label={`${index + 1} de ${slides.length}`} aria-live="polite">
-            <Slide slide={slide} data={data} me={me} month={month} partial={story.partial} />
+            <Slide slide={slide} data={data} me={me} period={period} partial={story.partial} />
             {slide.kind === 'outro' && (
               <div className="story-actions">
-                <button className="story-btn primary" onClick={onNumbers}><Icon name="list" size={18} /> Ver en cifras</button>
+                {onNumbers && <button className="story-btn primary" onClick={onNumbers}><Icon name="list" size={18} /> Ver en cifras</button>}
                 <div className="row">
                   <button className="story-btn" onClick={() => go(0)}><Icon name="undo" size={18} /> Volver a ver</button>
                   <button className="story-btn" onClick={onClose}>Cerrar</button>
@@ -243,9 +271,10 @@ function Delta({ cents, previous, label }: { cents: number; previous: number; la
   );
 }
 
-function Slide({ slide: s, data, me, month, partial }: { slide: StorySlide; data: ViewProps['data']; me: string; month: string; partial: boolean }) {
-  const name = monthName(month);
-  const prevName = monthName(addMonths(month, -1));
+function Slide({ slide: s, data, me, period, partial }: { slide: StorySlide; data: ViewProps['data']; me: string; period: Period; partial: boolean }) {
+  const month = period.key;
+  const name = period.label;
+  const prevName = period.prevLabel;
   const partner = partnerOf(data.members, me);
 
   switch (s.kind) {
@@ -276,7 +305,7 @@ function Slide({ slide: s, data, me, month, partial }: { slide: StorySlide; data
                 <div key={h.month} className={'story-col' + (h.month === month ? ' on' : '')}>
                   <span className="story-col-value">{big(h.cents)}</span>
                   <span className="story-col-bar" style={{ height: `${Math.max(4, (h.cents / max) * 100)}%`, animationDelay: `${450 + i * 70}ms` }} />
-                  <span className="story-col-label">{monthName(h.month).slice(0, 3)}</span>
+                  <span className="story-col-label">{h.month.length === 4 ? h.month : monthName(h.month).slice(0, 3)}</span>
                 </div>
               ))}
             </div>
@@ -429,7 +458,7 @@ function Slide({ slide: s, data, me, month, partial }: { slide: StorySlide; data
         <>
           <Head icon="piggy" kicker="Vuestras huchas">
             <p className="story-big s-pop d2">+{big(s.contributedCents)}</p>
-            <p className="story-text s-in d3">ahorrados entre los dos este mes.</p>
+            <p className="story-text s-in d3">ahorrados entre los dos este {period.unit}.</p>
           </Head>
           {s.goals.length > 0 && (
             <ul className="story-hbars s-in d4">
@@ -469,7 +498,7 @@ function Slide({ slide: s, data, me, month, partial }: { slide: StorySlide; data
               <>
                 <p className="story-big s-pop d2">{big(s.events[0].cents)}</p>
                 <p className="story-title sm s-in d3">en {s.events[0].name}</p>
-                <p className="story-text s-in d4">Lo que gastasteis juntos en el plan del mes.</p>
+                <p className="story-text s-in d4">Lo que gastasteis juntos en el plan del {period.unit}.</p>
               </>
             ) : (
               <>
@@ -509,18 +538,72 @@ function Slide({ slide: s, data, me, month, partial }: { slide: StorySlide; data
       );
     }
 
+    case 'months': {
+      const max = Math.max(...s.months.map((m) => m.cents), 1);
+      return (
+        <>
+          <Head icon="chart" kicker="Mes a mes">
+            <h2 className="story-title s-pop d2">{capitalize(monthName(s.top.month))}</h2>
+            <p className="story-text s-in d3">
+              fue vuestro mes más caro, con {big(s.top.cents)}.
+              {s.low && <> El más tranquilo, {monthName(s.low.month)}: {big(s.low.cents)}.</>}
+            </p>
+          </Head>
+          <div className="story-cols tight s-in d4" role="img" aria-label="Gasto de cada mes del año">
+            {s.months.map((m, i) => (
+              <div key={m.month} className={'story-col' + (m.month === s.top.month ? ' on' : '')}>
+                <span className="story-col-bar" style={{ height: `${Math.max(3, (m.cents / max) * 100)}%`, animationDelay: `${450 + i * 50}ms` }} />
+                <span className="story-col-label">{'EFMAMJJASOND'[Number(m.month.slice(5, 7)) - 1]}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      );
+    }
+
+    case 'budgetYear': {
+      const ratio = s.monthsOk / s.monthsWithBudget;
+      const r = 54;
+      const len = 2 * Math.PI * r;
+      return (
+        <div className="story-center">
+          <Head icon="target" kicker="El presupuesto, mes a mes">
+            <div className="story-ring s-pop d2" role="img" aria-label={`${s.monthsOk} de ${s.monthsWithBudget} meses dentro del presupuesto`}>
+              <svg viewBox="0 0 128 128" aria-hidden>
+                <circle cx="64" cy="64" r={r} className="track" />
+                <circle cx="64" cy="64" r={r} className="value" style={{ strokeDasharray: len, ['--ring-off' as string]: `${len * (1 - ratio)}` }} />
+              </svg>
+              <b>{s.monthsOk}/{s.monthsWithBudget}</b>
+            </div>
+            <h2 className="story-title sm s-in d3">
+              {s.monthsOk === s.monthsWithBudget ? '¡Todos los meses dentro!' : `${s.monthsOk} ${s.monthsOk === 1 ? 'mes' : 'meses'} dentro del presupuesto`}
+            </h2>
+            <p className="story-text s-in d4">
+              {s.leftoverCents >= 0
+                ? `Sumando todos, os sobraron ${big(s.leftoverCents)}.`
+                : `Sumando todos, os pasasteis ${big(-s.leftoverCents)}.`}
+            </p>
+          </Head>
+        </div>
+      );
+    }
+
     case 'outro':
       return (
         <div className="story-center">
           <div className="story-rings small s-in" aria-hidden><span /><span /><b>€</b></div>
-          <p className="story-kicker s-in d1">{formatMonth(month)}, en resumen</p>
+          <p className="story-kicker s-in d1">{period.title}, en resumen</p>
           <p className="story-big s-pop d2">{big(s.spentCents)}</p>
           {s.highlights.length > 0 && (
             <ul className="story-highlights s-in d3">
               {s.highlights.map((h) => <li key={h}>{h}</li>)}
             </ul>
           )}
-          {partial && <p className="story-text dim s-in d4">El mes aún no ha terminado: el día 1 tendréis la historia completa.</p>}
+          {partial && (
+            <p className="story-text dim s-in d4">
+              {period.unit === 'año' ? 'El año aún no ha terminado: el 1 de enero tendréis el resumen completo.' : 'El mes aún no ha terminado: el día 1 tendréis la historia completa.'}
+            </p>
+          )}
         </div>
       );
   }

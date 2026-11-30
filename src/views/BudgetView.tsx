@@ -11,7 +11,8 @@ import { Icon } from './icons';
 import { MonthCloseSheet } from './MonthClose';
 import ReportButton from './ReportButton';
 import { ProposeChallengeButton } from './Challenges';
-import { hasStory, MonthRecap } from './MonthStory';
+import { hasStory, MonthRecap, YearRecap } from './MonthStory';
+import { hasYearStory } from '../lib/yearStory';
 import Savings from './Savings';
 
 export default function BudgetView(props: ViewProps) {
@@ -19,6 +20,7 @@ export default function BudgetView(props: ViewProps) {
   const [month, setMonth] = useMonth();
   const [showClose, setShowClose] = useState(false);
   const [showStory, setShowStory] = useState(false);
+  const [showYear, setShowYear] = useState(false);
   const [editing, setEditing] = useState<BudgetRow | null>(null);
   const rows = monthlySummary(month, data.categories, data.expenses, data.budgets);
   const sum = totals(rows);
@@ -80,6 +82,9 @@ export default function BudgetView(props: ViewProps) {
             <button className="pill" onClick={() => setShowStory(true)}><Icon name="sparkles" size={16} /> Historia del mes</button>
           )}
           <button className="pill" onClick={() => setShowClose(true)}><Icon name="list" size={16} /> Resumen del mes</button>
+          {hasYearStory(data, month.slice(0, 4)) && (
+            <button className="pill" onClick={() => setShowYear(true)}><Icon name="star" size={16} /> Resumen de {month.slice(0, 4)}</button>
+          )}
           <ReportButton data={data} month={month} label="Resumen en PDF" />
           <button className="pill" onClick={() => (location.hash = '#graficos')}><Icon name="chart" size={16} /> Ver evolución</button>
           {isCurrent && <ProposeChallengeButton {...props} />}
@@ -113,6 +118,7 @@ export default function BudgetView(props: ViewProps) {
       {editing && <BudgetSheet {...props} month={month} row={editing} onClose={() => setEditing(null)} />}
       {showClose && <MonthCloseSheet {...props} month={month} onClose={() => setShowClose(false)} />}
       {showStory && <MonthRecap {...props} month={month} onClose={() => setShowStory(false)} />}
+      {showYear && <YearRecap {...props} year={month.slice(0, 4)} onClose={() => setShowYear(false)} />}
     </>
   );
 }

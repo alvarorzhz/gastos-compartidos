@@ -5,6 +5,7 @@ import { formatEuros } from './money';
 import { goalProgress } from './savings';
 import { normalize } from './search';
 import type { ShoppingItem } from './shopping';
+import type { Expense } from './types';
 import { breakdown, monthlyTotals } from './stats';
 import { storeName } from './storePrices';
 import type { HouseholdData } from './useHousehold';
@@ -30,7 +31,10 @@ export type StorySlide =
   | { kind: 'shopping'; itemsBought: number; topProduct: { name: string; times: number } | null; tickets: number }
   | { kind: 'trips'; events: { name: string; cents: number }[] }
   | { kind: 'calm'; quietDays: number; longestQuiet: number; days: { date: string; spent: boolean }[] }
-  | { kind: 'outro'; spentCents: number; highlights: string[] };
+  | { kind: 'outro'; spentCents: number; highlights: string[] }
+  // Solo en el resumen del año (yearStory.ts):
+  | { kind: 'months'; months: { month: string; cents: number }[]; top: { month: string; cents: number }; low: { month: string; cents: number } | null }
+  | { kind: 'budgetYear'; monthsOk: number; monthsWithBudget: number; leftoverCents: number };
 
 export interface MonthStory {
   month: string;
@@ -97,41 +101,11 @@ export function monthStory(data: HouseholdData, me: string, month: string, items
   }
 
   // Sitio al que más habéis ido (por el concepto: «Mercadona», «Bar Manolo»…). Los fijos no cuentan.
-  const places = new Map<string, { name: string; visits: number; cents: number }>();
-  for (const e of expenses) {
-    if (e.recurring_id) continue;
-    const name = storeName(e.note);
-    if (!name) continue;
-    const key = normalize(name);
-    const p = places.get(key) ?? { name, visits: 0, cents: 0 };
-    p.visits += 1;
-    p.cents += e.amount_cents;
-    places.set(key, p);
-  }
-  const ranking = [...places.values()].sort((a, b) => b.visits - a.visits || b.cents - a.cents);
-  if (ranking[0]?.visits >= 2) {
-    slides.push({ kind: 'place', ...ranking[0], others: ranking.slice(1, 4).filter((p) => p.visits >= 2).map(({ name, visits }) => ({ name, visits })) });
-  }
+  const place = placeSlide(expenses);
+  if (place) slides.push(place);
 
-  // Día de la semana que más se gasta.
-  if (variable.length >= 5) {
-    const byWeekday = [0, 0, 0, 0, 0, 0, 0];
-    for (const e of variable) byWeekday[weekdayOf(e.spent_on)] += e.amount_cents;
-    const weekday = byWeekday.indexOf(Math.max(...byWeekday));
-    slides.push({ kind: 'weekday', weekday, cents: byWeekday[weekday], byWeekday });
-  }
-
-  // El gasto más grande.
-  if (variable.length >= 2) {
-    const biggest = variable.reduce((a, b) => (b.amount_cents > a.amount_cents ? b : a));
-    slides.push({
-      kind: 'biggest',
-      cents: biggest.amount_cents,
-      note: biggest.note?.trim() || null,
-      categoryName: data.categories.find((c) => c.id === biggest.category_id)?.name ?? 'Otros',
-      date: biggest.spent_on,
-    });
-  }
+  // Día de la semana que más se gasta y el gasto más grande.
+  slides.push(...weekdayAndBiggest(variable, data));
 
   // Presupuesto.
   if (sum.budgetCents > 0) {
@@ -155,45 +129,9 @@ export function monthStory(data: HouseholdData, me: string, month: string, items
     });
   }
 
-  // Huchas.
-  const contributed = data.contributions.filter((c) => monthOf(c.contributed_on) === month).reduce((s, c) => s + c.amount_cents, 0);
-  if (contributed > 0) {
-    const goals = data.goals
-      .filter((g) => !g.archived)
-      .map((g) => {
-        const p = goalProgress(g, data.contributions);
-        return { name: g.name, savedCents: p.savedCents, targetCents: g.target_cents, ratio: p.ratio };
-      })
-      .sort((a, b) => b.ratio - a.ratio)
-      .slice(0, 3);
-    slides.push({ kind: 'savings', contributedCents: contributed, goals });
-  }
-
-  // Lista de la compra.
-  const bought = items.filter((i) => i.status === 'bought' && i.bought_at && monthOf(localDay(i.bought_at)) === month);
-  if (bought.length >= 3) {
-    const counts = new Map<string, { name: string; times: number }>();
-    for (const i of bought) {
-      const key = normalize(i.name);
-      const c = counts.get(key) ?? { name: i.name, times: 0 };
-      c.times += 1;
-      counts.set(key, c);
-    }
-    const top = [...counts.values()].sort((a, b) => b.times - a.times)[0];
-    slides.push({
-      kind: 'shopping',
-      itemsBought: bought.length,
-      topProduct: top.times >= 2 ? top : null,
-      tickets: new Set(bought.map((i) => i.expense_id).filter(Boolean)).size,
-    });
-  }
-
-  // Viajes y planes.
-  const trips = data.events
-    .map((ev) => ({ name: ev.name, cents: expenses.filter((e) => e.event_id === ev.id).reduce((s, e) => s + e.amount_cents, 0) }))
-    .filter((t) => t.cents > 0)
-    .sort((a, b) => b.cents - a.cents);
-  if (trips.length > 0) slides.push({ kind: 'trips', events: trips });
+  // Huchas, lista de la compra y viajes.
+  const inMonth = (iso: string) => monthOf(iso) === month;
+  slides.push(...extrasSlides(data, expenses, items, inMonth));
 
   // Días sin gastar.
   let longestQuiet = 0;
@@ -209,8 +147,90 @@ export function monthStory(data: HouseholdData, me: string, month: string, items
   return { month, partial, slides };
 }
 
+/** El sitio al que más habéis ido (dos veces o más), sin contar los fijos. */
+export function placeSlide(expenses: Expense[]): StorySlide | null {
+  const places = new Map<string, { name: string; visits: number; cents: number }>();
+  for (const e of expenses) {
+    if (e.recurring_id) continue;
+    const name = storeName(e.note);
+    if (!name) continue;
+    const key = normalize(name);
+    const p = places.get(key) ?? { name, visits: 0, cents: 0 };
+    p.visits += 1;
+    p.cents += e.amount_cents;
+    places.set(key, p);
+  }
+  const ranking = [...places.values()].sort((a, b) => b.visits - a.visits || b.cents - a.cents);
+  if (!(ranking[0]?.visits >= 2)) return null;
+  return { kind: 'place', ...ranking[0], others: ranking.slice(1, 4).filter((p) => p.visits >= 2).map(({ name, visits }) => ({ name, visits })) };
+}
+
+/** Día de la semana que más se gasta (con 5 gastos o más) y el gasto más grande (con 2 o más). */
+export function weekdayAndBiggest(variable: Expense[], data: HouseholdData): StorySlide[] {
+  const out: StorySlide[] = [];
+  if (variable.length >= 5) {
+    const byWeekday = [0, 0, 0, 0, 0, 0, 0];
+    for (const e of variable) byWeekday[weekdayOf(e.spent_on)] += e.amount_cents;
+    const weekday = byWeekday.indexOf(Math.max(...byWeekday));
+    out.push({ kind: 'weekday', weekday, cents: byWeekday[weekday], byWeekday });
+  }
+  if (variable.length >= 2) {
+    const biggest = variable.reduce((a, b) => (b.amount_cents > a.amount_cents ? b : a));
+    out.push({
+      kind: 'biggest',
+      cents: biggest.amount_cents,
+      note: biggest.note?.trim() || null,
+      categoryName: data.categories.find((c) => c.id === biggest.category_id)?.name ?? 'Otros',
+      date: biggest.spent_on,
+    });
+  }
+  return out;
+}
+
+/** Huchas, lista de la compra y viajes del periodo (`inPeriod` dice si una fecha entra). */
+export function extrasSlides(data: HouseholdData, expenses: Expense[], items: ShoppingItem[], inPeriod: (isoDate: string) => boolean): StorySlide[] {
+  const out: StorySlide[] = [];
+  const contributed = data.contributions.filter((c) => inPeriod(c.contributed_on)).reduce((s, c) => s + c.amount_cents, 0);
+  if (contributed > 0) {
+    const goals = data.goals
+      .filter((g) => !g.archived)
+      .map((g) => {
+        const p = goalProgress(g, data.contributions);
+        return { name: g.name, savedCents: p.savedCents, targetCents: g.target_cents, ratio: p.ratio };
+      })
+      .sort((a, b) => b.ratio - a.ratio)
+      .slice(0, 3);
+    out.push({ kind: 'savings', contributedCents: contributed, goals });
+  }
+
+  const bought = items.filter((i) => i.status === 'bought' && i.bought_at && inPeriod(localDay(i.bought_at)));
+  if (bought.length >= 3) {
+    const counts = new Map<string, { name: string; times: number }>();
+    for (const i of bought) {
+      const key = normalize(i.name);
+      const c = counts.get(key) ?? { name: i.name, times: 0 };
+      c.times += 1;
+      counts.set(key, c);
+    }
+    const top = [...counts.values()].sort((a, b) => b.times - a.times)[0];
+    out.push({
+      kind: 'shopping',
+      itemsBought: bought.length,
+      topProduct: top.times >= 2 ? top : null,
+      tickets: new Set(bought.map((i) => i.expense_id).filter(Boolean)).size,
+    });
+  }
+
+  const trips = data.events
+    .map((ev) => ({ name: ev.name, cents: expenses.filter((e) => e.event_id === ev.id).reduce((s, e) => s + e.amount_cents, 0) }))
+    .filter((t) => t.cents > 0)
+    .sort((a, b) => b.cents - a.cents);
+  if (trips.length > 0) out.push({ kind: 'trips', events: trips });
+  return out;
+}
+
 /** Las tres o cuatro cosas que mejor resumen el mes, para la última pantalla. */
-function highlights(slides: StorySlide[]): string[] {
+export function highlights(slides: StorySlide[]): string[] {
   const out: string[] = [];
   for (const s of slides) {
     if (s.kind === 'category') out.push(`Lo que más: ${s.name}`);

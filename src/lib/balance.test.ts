@@ -98,5 +98,7 @@ describe('roundBalance', () => {
     expect(roundBalance(balanceFor(A, e, []))).toBe(618);
     expect(roundBalance(balanceFor(B, e, []))).toBe(-618);
     expect(Object.is(roundBalance(-0.4), 0)).toBe(true);
+    // Saldar 6,18 € de un saldo de 6,175 € deja medio céntimo: eso ya es estar en paz.
+    expect(roundBalance(balanceFor(A, e, [{ id: 's', household_id: 'h', amount_cents: 618, paid_on: '2026-10-02', from_user: B, to_user: A, note: null, created_by: B, created_at: '' }]))).toBe(0);
   });
 });

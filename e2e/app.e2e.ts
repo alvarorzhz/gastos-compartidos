@@ -156,6 +156,39 @@ test('saldar: anotar lo que os habéis pasado deja el saldo en paz', async ({ pa
   await expect(hero).toContainText('Estáis en paz');
 });
 
+test('Inicio: el aviso para saldar anota el pago con «Ya está saldado»', async ({ page }) => {
+  const tables = sampleData();
+  // Bea debe 12,10 € de los gastos de muestra; con una cena de 90 € pagada por Ana ya son 57,10 €.
+  tables.expenses.push({ ...tables.expenses[0], id: 'e-cena', amount_cents: 9000, note: 'Cena', category_id: 'c-ocio' });
+  const fake = await openApp(page, { tables });
+  const card = page.getByRole('region', { name: 'Toca saldar' });
+  await expect(card).toContainText(/Bea te pasa\s*57,10\s€/);
+  if (process.env.CAPTURAS) await card.screenshot({ path: `${process.env.CAPTURAS}/1-aviso-saldar.png` });
+  await card.getByRole('button', { name: 'Ya está saldado' }).click();
+  await page.getByRole('button', { name: 'Sí, ya está saldado' }).click();
+  await expect.poll(() => fake.writes.find((w) => w.what === 'POST settlements')?.body).toMatchObject({ amount_cents: 5710, from_user: BEA, to_user: ANA });
+  await expect(card).toBeHidden();
+});
+
+test('Presupuesto: el resumen del año se abre en pantallas', async ({ page }) => {
+  const errors = watchErrors(page);
+  const prev = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  const seen = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-01`;
+  await page.addInitScript((m) => localStorage.setItem('gastos.cierreVisto', m), seen);
+  await openApp(page);
+  await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
+  const year = String(new Date().getFullYear());
+  await page.getByRole('button', { name: `Resumen de ${year}` }).click();
+  const story = page.getByRole('dialog', { name: `Vuestro ${year}, en historia` });
+  await expect(story.getByText(`Así va vuestro ${year}`)).toBeVisible();
+  await story.getByRole('button', { name: 'Pausar' }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(story.getByText('Lleváis gastado')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(story).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('presupuesto: poner un límite a una categoría', async ({ page }) => {
   const fake = await openApp(page);
   await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();

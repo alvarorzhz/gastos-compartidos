@@ -1,6 +1,6 @@
 # Gastos compartidos
 
-App web privada, pensada para el móvil, para que dos personas apunten sus gastos comunes, vean quién debe a quién y comparen cada mes lo gastado con lo presupuestado. Versión actual: **3.25.0** (el historial completo está en [`src/changelog.ts`](src/changelog.ts) y en la app, **Ajustes → Ver novedades**).
+App web privada, pensada para el móvil, para que dos personas apunten sus gastos comunes, vean quién debe a quién y comparen cada mes lo gastado con lo presupuestado. Versión actual: **3.31.0** (el historial completo está en [`src/changelog.ts`](src/changelog.ts) y en la app, **Ajustes → Ver novedades**).
 
 En producción: <https://gastos-compartidos-eight.vercel.app>
 
@@ -13,6 +13,8 @@ La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Pers
 - Lo que pide algo: lo último que ha hecho la pareja (con un 🤍 rápido), avisos de presupuesto, **pagos por confirmar** de Apple Pay, **gastos repetidos** para unir en uno y gastos que conviene hacer fijos.
 - Widgets con el saldo, la hucha, quién paga, los caprichos y el calendario. **Retos de pareja** («súper por debajo de 300 €», «una semana sin pedir a domicilio»): uno propone, el otro acepta y la app va contando.
 - **Historia del mes**: el mes contado en pantallas a pantalla completa, al estilo de los resúmenes de fin de año de la música. Sale el día 1 y se puede abrir los 10 primeros días del mes.
+- **Aviso para saldar**: con 50 € o más pendientes, o 30 días sin quedar en paz, sale un aviso con «Ya está saldado» (anota el pago por el saldo entero) y «Más tarde» (lo calla una semana en ese móvil). Con los avisos activados, también llega al móvil una vez por semana como mucho.
+- **Resumen del año**: el año común en pantallas, como la historia del mes (mes a mes, categoría y sitio estrella, meses dentro del presupuesto…). Sale en Inicio del 15 de diciembre al 31 de enero, con aviso al móvil el 1 de enero, y siempre en Presupuesto.
 
 **Gastos**
 - Importe, fecha, categoría, quién pagó y nota. Reparto con tres opciones: «A medias» (por defecto), «Todo de» uno o «Todo de» la otra persona. Los gastos antiguos con otro porcentaje se conservan tal cual.
@@ -97,6 +99,8 @@ Cada archivo de [`supabase/migrations/`](supabase/migrations/) se ejecuta **una 
 | `0016_retos.sql` | Retos de pareja | 3.20.0 |
 | `0017_copias_seguras.sql` | Copias diarias y completas, que sobreviven 30 días a un borrado | 3.22.0 |
 | `0018_deseos.sql` | Deseos y caprichos con los votos de cada uno | 3.23.0 |
+| `0019_mapa.sql` | Dónde estabais al apuntar cada gasto, para el mapa | 3.30.0 |
+| `0020_saldar_y_resumen_anual.sql` | Deja a `avisar` apuntar los avisos de saldar y del resumen del año | 3.31.0 |
 
 ## Puesta en marcha (desde cero)
 
