@@ -10,7 +10,7 @@ import { isConfigured, storedSession, supabase } from './lib/supabase';
 import { useHousehold } from './lib/useHousehold';
 import { ShoppingContext, ShoppingItemsContext, useShopping } from './lib/useShopping';
 import HomeView from './views/HomeView';
-import { ExpenseForm, LazyBalance, LazyBudget, LazyCalendar, LazyCharts, LazyExpenses, LazyMap, LazyPersonal, LazySettings, LazyShopping, LazyWishes, preloadSections, Section } from './views/lazy';
+import { ExpenseForm, LazyBalance, LazyBudget, LazyCalendar, LazyCharts, LazyExpenses, LazyMap, LazyPersonal, LazySettings, LazyShopping, LazyWishes, MonthRecap, preloadSections, Section } from './views/lazy';
 import { Icon, type IconName } from './views/icons';
 import Login from './views/Login';
 import Onboarding from './views/Onboarding';
@@ -18,8 +18,8 @@ import PendingPayments from './views/PendingPayments';
 import { WhatsNewBanner } from './views/WhatsNew';
 import { AlertsOnEntry } from './views/AlertsDialog';
 import { markCloseSeen, pendingClose } from './views/MonthClose';
-import { MonthRecap } from './views/MonthStory';
 import { flushPendingDeletes, useHiddenIds, withoutHidden } from './views/undo';
+import { withSaved } from './lib/justSaved';
 import { Avatar, celebrate, DialogHost, Notice, Segmented, Toaster } from './views/common';
 import { noteExpenses } from './views/motion';
 import type { HouseholdData } from './lib/useHousehold';
@@ -49,7 +49,9 @@ function readView(): View {
 }
 
 export default function App() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // Si hay sesión guardada en el móvil se entra ya con ella (y con la copia de los datos), sin
+  // esperar a que Supabase la renueve por internet; si al final no vale, se pide entrar.
+  const [session, setSession] = useState<Session | null | undefined>(() => (isConfigured && !arrivingFromLink() ? storedSession() ?? undefined : undefined));
   useHideSplash();
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function App() {
     // Sin conexión y con la sesión caducada, Supabase no puede renovarla pero tampoco la borra:
     // se entra igualmente con la guardada para ver la copia de los datos y apuntar gastos.
     supabase.auth.getSession().then(({ data, error }) => setSession(data.session ?? (error && isOfflineError(error) ? storedSession() : null)));
+    // (Sin conexión y con la sesión caducada, getSession devuelve un error de red: se sigue con la guardada.)
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       if (s || event === 'SIGNED_OUT') setSession(s);
     });
@@ -74,6 +77,11 @@ export default function App() {
   if (session === undefined) return <Loading />;
   if (!session) return <Login />;
   return <Home key={session.user.id} userId={session.user.id} email={session.user.email ?? ''} />;
+}
+
+/** ¿Se abre desde el enlace del correo? Entonces se espera a la sesión nueva (puede ser otra cuenta). */
+function arrivingFromLink(): boolean {
+  return /access_token|error_description|[?&]code=|token_hash/.test(location.hash + location.search);
 }
 
 /** Pantalla de carga: la misma que la de index.html (allí están sus estilos), para que no se note el cambio. */
@@ -106,7 +114,7 @@ function Loading() {
 }
 
 function Home({ userId, email }: { userId: string; email: string }) {
-  const { state, reload } = useHousehold(userId);
+  const { state, reload, refresh } = useHousehold(userId);
   // La lista de la compra se carga aquí para que no se pierda nada al cambiar de sección.
   const shopping = useShopping(state.status === 'ready' ? state.data.household.id : null);
   const hiddenIds = useHiddenIds();
@@ -169,8 +177,10 @@ function Home({ userId, email }: { userId: string; email: string }) {
     return <Onboarding email={email} invitation={state.invitation} onDone={reload} />;
   }
 
-  const data = withQueued(withoutHidden(state.data, hiddenIds), userId);
-  const props = { data, me: userId, reload };
+  const data = withQueued(withoutHidden(withSaved(state.data, state.fetchedAt?.expenses), hiddenIds), userId);
+  const props = { data, me: userId, reload, refresh };
+  // Mientras se ve la copia del móvil (aún sin datos al día), los avisos y la fiesta esperan.
+  const settling = state.fromCopy === true && !state.stale;
   noteExpenses(data.expenses.map((e) => e.id)); // para que lo recién apuntado brille un momento
   const section = sectionOf(view);
   const current = section.views.find((v) => v.id === view)!;
@@ -252,8 +262,8 @@ function Home({ userId, email }: { userId: string; email: string }) {
       {closeMonth && (
         <MonthRecap {...props} month={closeMonth} onClose={() => { markCloseSeen(closeMonth); setCloseDismissed(true); }} />
       )}
-      <AlertsOnEntry data={data} waiting={closeMonth != null} />
-      <EvenCelebration data={data} me={userId} />
+      <AlertsOnEntry data={data} waiting={closeMonth != null || settling} />
+      {!settling && <EvenCelebration data={data} me={userId} />}
       <Toaster />
       <DialogHost />
     </div>

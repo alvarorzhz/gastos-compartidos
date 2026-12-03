@@ -11,7 +11,7 @@ import { Icon } from './icons';
 import { MonthCloseSheet } from './MonthClose';
 import ReportButton from './ReportButton';
 import { ProposeChallengeButton } from './Challenges';
-import { hasStory, MonthRecap, YearRecap } from './MonthStory';
+import { hasStory, MonthRecap, YearRecap } from './lazy';
 import { hasYearStory } from '../lib/yearStory';
 import Savings from './Savings';
 

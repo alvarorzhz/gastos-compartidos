@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { APP_VERSION, CHANGELOG, KIND_LABEL } from '../changelog';
-import { Notice, Sheet } from './common';
+import { Notice } from './common';
 import { Icon } from './icons';
+import { ChangelogSheet } from './lazy';
+
+// El historial completo va aparte (lazy.tsx): solo se descarga al abrirlo.
+const APP_VERSION = __APP_VERSION__;
 
 const SEEN_KEY = 'gastos.versionVista';
 
@@ -19,29 +22,6 @@ function markSeen() {
   } catch {
     // Sin almacenamiento (modo privado): el aviso volverá a salir, no pasa nada.
   }
-}
-
-/** Historial completo de versiones. */
-export function ChangelogSheet({ onClose }: { onClose: () => void }) {
-  return (
-    <Sheet title="Novedades" onClose={onClose}>
-      {CHANGELOG.map((r) => (
-        <section key={r.version} className="release">
-          <h3>
-            Versión {r.version}
-            <span className="muted small"> · {new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-          </h3>
-          <ul>
-            {r.changes.map((c, i) => (
-              <li key={i}>
-                <span className={'kind kind-' + c.kind}>{KIND_LABEL[c.kind]}</span> <span>{c.text}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </Sheet>
-  );
 }
 
 /** Aviso que aparece una vez cuando se abre una versión que la persona aún no ha visto. */

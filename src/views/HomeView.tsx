@@ -22,7 +22,7 @@ import FixedSuggestions from './FixedSuggestions';
 import { ExpenseRow } from './ExpenseRow';
 import { useListMotion } from './motion';
 import { Icon, type IconName } from './icons';
-import { hasStory, MonthRecap, YearRecap } from './MonthStory';
+import { hasStory, MonthRecap, YearRecap } from './lazy';
 import { hasYearStory, yearToOffer } from '../lib/yearStory';
 import { ForecastInfo } from './ForecastInfo';
 

@@ -28,6 +28,7 @@ import { conflictTitle, editState } from '../lib/editConflict';
 import { expenseDiff } from '../lib/history';
 import { reportError } from '../lib/errorLog';
 import { currentSpot, within } from '../lib/geo';
+import { rememberSaved } from '../lib/justSaved';
 import type { Spot } from '../lib/places';
 
 interface Props extends ViewProps {
@@ -46,7 +47,7 @@ interface Props extends ViewProps {
   onClose: () => void;
 }
 
-export default function ExpenseForm({ data, me, reload, expense, template, startAsFixed, prefill, prefillNotice, onSaved, onClose }: Props) {
+export default function ExpenseForm({ data, me, reload, refresh, expense, template, startAsFixed, prefill, prefillNotice, onSaved, onClose }: Props) {
   const formId = useId();
   const source = template ?? expense;
   const activeCategories = data.categories.filter((c) => !c.archived || c.id === source?.category_id);
@@ -66,6 +67,7 @@ export default function ExpenseForm({ data, me, reload, expense, template, start
   const [changedBy, setChangedBy] = useState<string | null | undefined>(undefined);
   // Dónde estáis, para el mapa: solo en gastos nuevos apuntados en el momento (no fijos ni Apple Pay).
   const spotRef = useRef<Promise<Spot | null> | null>(null);
+  const refreshExpenses = () => (refresh ? refresh(['expenses']) : reload());
   useEffect(() => {
     if (!expense && !template && !prefill && !startAsFixed) spotRef.current = currentSpot();
   }, [expense, template, prefill, startAsFixed]);
@@ -277,7 +279,7 @@ export default function ExpenseForm({ data, me, reload, expense, template, start
     if (expense && base) {
       const changes = { ...fields, ...eventFields, spent_on: date };
       // Solo se guarda si sigue como estaba al abrirlo; si no, se pregunta qué hacer.
-      const { data: saved, error } = await supabase.from('expenses').update(changes).eq('id', base.id).eq('updated_at', base.updated_at).select('id');
+      const { data: saved, error } = await supabase.from('expenses').update(changes).eq('id', base.id).eq('updated_at', base.updated_at).select('*');
       if (error) {
         setBusy(false);
         return setError(errorMessage(error));
@@ -294,21 +296,28 @@ export default function ExpenseForm({ data, me, reload, expense, template, start
         }
         if (r === 'closed') return onClose();
         if (r !== 'saved') return;
-      } else setBusy(false);
-      await reload();
+        await reload();
+      } else {
+        setBusy(false);
+        // Se enseña ya como queda y se cierra; los gastos al día se leen detrás.
+        rememberSaved((saved[0] as Expense | undefined) ?? { ...base, ...changes });
+        void refreshExpenses();
+      }
       toast('Gasto actualizado');
       return onClose();
     }
 
     // Gasto nuevo: lleva su id desde el móvil para poder guardarlo sin conexión y subirlo luego sin duplicarlo.
-    const spot = spotRef.current ? await within(spotRef.current, 1500) : null;
+    // La ubicación se pide al abrir el formulario; casi siempre ya está. Si no, no se hace esperar.
+    const spot = spotRef.current ? await within(spotRef.current, 300) : null;
     const spotFields = spot ? { lat: spot.lat, lng: spot.lng } : {};
     const now = new Date().toISOString();
     const row: Expense = {
       ...fields, ...eventFields, ...spotFields, id: crypto.randomUUID(), spent_on: date, household_id: data.household.id,
       created_by: me, recurring_id: null, created_at: now, updated_at: now,
     };
-    const { error } = await supabase.from('expenses').insert({ ...fields, ...eventFields, ...spotFields, id: row.id, spent_on: date, household_id: data.household.id, created_by: me });
+    // Se pide la fila tal como queda guardada (con su hora de cambio), para poder editarla enseguida.
+    const { data: inserted, error } = await supabase.from('expenses').insert({ ...fields, ...eventFields, ...spotFields, id: row.id, spent_on: date, household_id: data.household.id, created_by: me }).select('*').maybeSingle();
     setBusy(false);
     if (error && isOfflineError(error)) {
       queueExpense(me, row);
@@ -319,8 +328,10 @@ export default function ExpenseForm({ data, me, reload, expense, template, start
     if (error) return setError(errorMessage(error));
     notifyNewExpenses([row.id]);
     onSaved?.();
+    // Se enseña ya en la lista y se cierra; los gastos al día se leen detrás.
+    rememberSaved((inserted as Expense | null) ?? row);
+    void refreshExpenses();
     const ticketSaved = await saveTicketItems(row.id);
-    await reload();
     toast(ticketSaved ? `Gasto guardado y ${ticketSaved} ${ticketSaved === 1 ? 'producto' : 'productos'} con su precio en la compra` : 'Gasto guardado');
     onClose();
   }

@@ -645,3 +645,48 @@ test('nuevo gasto: sin permiso de ubicación se guarda igual, sin sitio', async 
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST expenses')?.body).toBeTruthy();
   expect(fake.writes.find((w) => w.what === 'POST expenses')?.body).not.toHaveProperty('lat');
 });
+
+test('rapidez: con la copia del móvil, Inicio se abre aunque Supabase no conteste', async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await expect(page.getByText('Mercadona').first()).toBeVisible();
+  // Ahora Supabase se queda colgado (cobertura malísima): las lecturas nunca llegan.
+  await page.route('https://example.supabase.co/rest/v1/**', () => {});
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await expect(page.getByText('Mercadona').first()).toBeVisible();
+});
+
+test('rapidez: volver a la app enseguida no lo vuelve a cargar todo', async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await page.waitForTimeout(500);
+  const reads: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname.startsWith('/rest/v1/')) reads.push(url.pathname.replace('/rest/v1/', ''));
+  });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(1000);
+  // Solo se miran los pagos con Apple Pay pendientes y la lista de la compra (una consulta cada uno).
+  expect(reads.sort()).toEqual(['pending_payments', 'shopping_items']);
+});
+
+test('rapidez: el gasto nuevo sale en la lista al guardar, sin recargarlo todo', async ({ page }) => {
+  const fake = await openApp(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await page.waitForTimeout(500);
+  const reads: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname.startsWith('/rest/v1/') && r.method() === 'GET') reads.push(url.pathname.replace('/rest/v1/', ''));
+  });
+  await tabs(page).getByRole('button', { name: 'Añadir gasto' }).click();
+  await page.getByLabel('Importe').fill('7,50');
+  await page.getByLabel(/Concepto/).fill('Panadería');
+  await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await expect(page.getByText('Panadería').first()).toBeVisible();
+  expect(fake.tables.expenses.some((e) => e.note === 'Panadería')).toBe(true);
+  await page.waitForTimeout(1000);
+  expect(reads).toEqual(['expenses']);
+});

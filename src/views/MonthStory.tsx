@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { categoryStyle } from '../lib/categoryStyle';
-import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
+import { addMonths, formatMonth, today } from '../lib/dates';
 import { formatEuros } from '../lib/money';
 import { monthStory, WEEKDAYS, weekdayOf, type MonthStory, type StorySlide } from '../lib/monthStory';
 import { yearStory } from '../lib/yearStory';
@@ -59,11 +59,6 @@ export function YearRecap(props: ViewProps & { year: string; onClose: () => void
   const { data, me, year } = props;
   const story = useMemo(() => yearStory(data, me, year, items, today()), [data, me, year, items]);
   return <StoryViewer {...props} story={story} period={yearPeriod(year)} />;
-}
-
-/** ¿Hay algo que contar de ese mes? */
-export function hasStory(props: ViewProps, month: string): boolean {
-  return props.data.expenses.some((e) => monthOf(e.spent_on) === month);
 }
 
 function useReducedMotion(): boolean {

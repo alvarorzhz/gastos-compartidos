@@ -9,6 +9,32 @@
 
 const CACHE = 'gastos-app-v1';
 
+/** Lo que se espera a internet al abrir la app antes de usar la copia guardada. */
+const NAVIGATION_WAIT_MS = 3000;
+
+/** Marca de que hay archivos viejos por borrar cuando se abra la versión nueva. */
+const PRUNE_LATER = '/__limpiar-pendiente';
+
+/**
+ * Cada versión trae archivos nuevos en assets/ y los viejos ya no se usan. Al llegar una versión
+ * nueva se borran del móvil los que no estén en su lista (app-files.json, la genera vite.config.ts).
+ * El lector de tickets (ocr/) y los iconos se quedan.
+ */
+async function pruneOldFiles(cache) {
+  try {
+    const res = await fetch('/app-files.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const keep = new Set(await res.json());
+    if (keep.size === 0) return;
+    for (const req of await cache.keys()) {
+      const path = new URL(req.url).pathname;
+      if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(req);
+    }
+  } catch {
+    // Sin conexión o sin lista: se limpiará en la próxima versión.
+  }
+}
+
 // Al instalarse guarda ya la página y sus archivos, para que la próxima vez se abra sin conexión.
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -47,19 +73,44 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    // Se pide la página a internet, pero si en unos segundos no llega (poca cobertura) se abre
+    // la guardada; la de internet, cuando llegue, queda guardada para la próxima vez.
+    const fetched = fetch(request);
+    // Copia para guardarla, sacada antes de que la página empiece a leer la respuesta.
+    const forCache = fetched.then((r) => r.clone());
+    let decide;
+    /** true si al final se abrió la copia guardada (la versión de antes). */
+    const servedCopy = new Promise((resolve) => (decide = resolve));
     event.respondWith(
       (async () => {
-        try {
-          const response = await fetch(request);
-          if (response.ok) {
-            const cache = await caches.open(CACHE);
-            await cache.put('/', response.clone());
-          }
-          return response;
-        } catch {
-          return (await caches.match('/', { ignoreVary: true })) || Response.error();
+        const cached = await caches.match('/', { ignoreVary: true });
+        if (!cached) {
+          decide(false);
+          return fetched.catch(() => Response.error());
         }
+        const slow = new Promise((resolve) => setTimeout(() => resolve(null), NAVIGATION_WAIT_MS));
+        const first = await Promise.race([fetched.then((r) => (r.ok ? r : null), () => null), slow]);
+        decide(!first);
+        return first || cached;
       })(),
+    );
+    // Guardar la página nueva y limpiar no hace esperar a abrirla.
+    event.waitUntil(
+      (async () => {
+        const response = await forCache;
+        if (!response.ok) return;
+        const cache = await caches.open(CACHE);
+        const before = await cache.match('/', { ignoreVary: true });
+        const changed = !before || (await before.text()) !== (await response.clone().text());
+        await cache.put('/', response);
+        // Si está abierta la versión de antes, sus archivos aún hacen falta: se limpia la próxima vez.
+        if (await servedCopy) {
+          if (changed) await cache.put(PRUNE_LATER, new Response(''));
+        } else if (changed || (await cache.match(PRUNE_LATER))) {
+          await pruneOldFiles(cache);
+          await cache.delete(PRUNE_LATER);
+        }
+      })().catch(() => undefined),
     );
     return;
   }

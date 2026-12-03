@@ -18,6 +18,16 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.32.0',
+    date: '2026-12-03',
+    changes: [
+      { kind: 'mejora', text: 'La app se abre al momento con lo que ya tenía guardado en el móvil y se pone al día por detrás, aunque haya poca cobertura.' },
+      { kind: 'mejora', text: 'Guardar un gasto es instantáneo: el formulario se cierra enseguida y el gasto ya sale en la lista, sin esperar a que se recargue todo.' },
+      { kind: 'mejora', text: 'Menos espera y menos datos: al volver a la app no se recarga todo si hace menos de un minuto, y cuando tu pareja cambia algo solo se vuelve a leer eso.' },
+      { kind: 'mejora', text: 'La app pesa menos al abrirla (Personal, las novedades y la historia del mes se descargan solo al usarlos) y el móvil borra solo los archivos de versiones antiguas.' },
+    ],
+  },
+  {
     version: '3.31.0',
     date: '2026-11-28',
     changes: [
