@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import pkg from './package.json' with { type: 'json' };
 import vercel from './vercel.json' with { type: 'json' };
@@ -13,8 +13,20 @@ function previewHeaders(mode: string) {
   return Object.fromEntries(vercel.headers[0].headers.map(({ key, value }) => [key, value.replaceAll(PROD_SUPABASE, host)]));
 }
 
+/** Lista de los archivos de esta versión, para que el service worker borre del móvil los de versiones viejas. */
+function appFiles(): Plugin {
+  return {
+    name: 'app-files',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle).filter((f) => f.startsWith('assets/')).map((f) => '/' + f).sort();
+      this.emitFile({ type: 'asset', fileName: 'app-files.json', source: JSON.stringify(files) });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), appFiles()],
   preview: { headers: previewHeaders(mode) },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

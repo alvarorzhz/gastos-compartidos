@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Reply = { rows?: unknown[]; error?: { message: string } };
 let tables: Record<string, Reply>;
 let rpcError: { message: string } | null;
+let rpcCalls = 0;
 
 function builder(table: string) {
   const reply = tables[table] ?? { rows: [] };
@@ -32,7 +33,7 @@ function builder(table: string) {
 vi.mock('./supabase', () => ({
   supabase: {
     from: (t: string) => builder(t),
-    rpc: async () => ({ data: 0, error: rpcError }),
+    rpc: async () => (rpcCalls++, { data: 0, error: rpcError }),
   },
   errorMessage: (e: unknown) => String((e as { message?: string })?.message ?? e),
 }));
@@ -40,7 +41,7 @@ vi.mock('./expenseOutbox', () => ({ flushQueued: async () => [] }));
 vi.mock('./push', () => ({ notifyNewExpenses: () => {} }));
 vi.mock('./errorLog', () => ({ reportError: () => {} }));
 
-const { fetchAll, loadHousehold, readSnapshot, saveSnapshot } = await import('./useHousehold');
+const { fetchAll, generatedToday, loadHousehold, loadParts, mergeParts, readSnapshot, saveSnapshot, shouldReloadOnReturn, TABLE_KEY } = await import('./useHousehold');
 
 const HOUSE = { id: 'h', name: 'Casa', currency: 'EUR', default_split_user: null, default_split_percent: null };
 
@@ -58,6 +59,7 @@ function fullHousehold(): Record<string, Reply> {
 beforeEach(() => {
   tables = fullHousehold();
   rpcError = null;
+  rpcCalls = 0;
 });
 
 describe('fetchAll', () => {
@@ -156,5 +158,74 @@ describe('copia de los datos en el móvil', () => {
     });
     expect(readSnapshot('a')).toBeNull();
     expect(() => saveSnapshot('a', {} as never)).not.toThrow();
+  });
+});
+
+describe('leer solo lo que cambia', () => {
+  it('lee solo las partes pedidas', async () => {
+    const part = await loadParts('h', 'a', ['expenses', 'invitation']);
+    expect(part).toEqual({ expenses: [{ id: 'e1', amount_cents: 1000 }], invitation: null });
+  });
+
+  it('si falla una parte, falla la lectura', async () => {
+    tables = { ...fullHousehold(), expenses: { error: { message: 'caído' } } };
+    await expect(loadParts('h', 'a', ['expenses'])).rejects.toEqual({ message: 'caído' });
+  });
+
+  it('cada tabla del tiempo real tiene su parte de los datos', async () => {
+    const state = await loadHousehold('a');
+    if (state.status !== 'ready') throw new Error('no cargó');
+    expect(Object.values(TABLE_KEY).sort()).toEqual(Object.keys(state.data).sort());
+  });
+
+  it('lo leído después sustituye a lo de antes, y lo leído antes no pisa lo nuevo', async () => {
+    const state = await loadHousehold('a');
+    if (state.status !== 'ready') throw new Error('no cargó');
+    const newer = mergeParts(state.data, { expenses: 100 }, { expenses: [] }, 200);
+    expect(newer.data.expenses).toEqual([]);
+    expect(newer.fetchedAt.expenses).toBe(200);
+    const older = mergeParts(newer.data, newer.fetchedAt, { expenses: [{ id: 'viejo' }] as never }, 150);
+    expect(older.data.expenses).toEqual([]);
+    expect(older.fetchedAt.expenses).toBe(200);
+  });
+
+  it('al volver a la app solo recarga si ha pasado más de un minuto', () => {
+    expect(shouldReloadOnReturn(1000, 30_000)).toBe(false);
+    expect(shouldReloadOnReturn(1000, 61_000)).toBe(true);
+  });
+});
+
+describe('gastos fijos una vez al día', () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+
+  it('las cargas automáticas solo los apuntan la primera vez del día', async () => {
+    await loadHousehold('a', { generate: 'daily' });
+    expect(rpcCalls).toBe(2);
+    await loadHousehold('a', { generate: 'daily' });
+    expect(rpcCalls).toBe(2);
+    expect(generatedToday('a', [...store.values()][0].split(':')[1])).toBe(true);
+    expect(generatedToday('b', [...store.values()][0].split(':')[1])).toBe(false);
+  });
+
+  it('al guardar algo se apuntan siempre', async () => {
+    await loadHousehold('a', { generate: 'daily' });
+    await loadHousehold('a');
+    expect(rpcCalls).toBe(4);
+  });
+
+  it('si fallan, se vuelven a intentar la próxima vez', async () => {
+    rpcError = { message: 'sin fijos' };
+    await expect(loadHousehold('a', { generate: 'daily' })).rejects.toEqual({ message: 'sin fijos' });
+    rpcError = null;
+    await loadHousehold('a', { generate: 'daily' });
+    expect(rpcCalls).toBe(4);
   });
 });

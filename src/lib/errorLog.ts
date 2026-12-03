@@ -1,6 +1,8 @@
-import { APP_VERSION } from '../changelog';
 import { isOfflineError } from './offline';
 import { supabase } from './supabase';
+
+// La versión la pone vite.config.ts (la misma que package.json y la primera de changelog.ts).
+const APP_VERSION = __APP_VERSION__;
 
 /*
  * Errores de la app.

@@ -5,7 +5,7 @@ import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
 import { formatEuros } from '../lib/money';
 import { prefersReducedMotion, tweenCents } from '../lib/motion';
 import type { Member } from '../lib/types';
-import type { HouseholdData } from '../lib/useHousehold';
+import type { DataKey, HouseholdData } from '../lib/useHousehold';
 import { Icon, type IconName } from './icons';
 import { useMonthSlide, useOnce } from './motion';
 
@@ -18,6 +18,8 @@ export interface ViewProps {
   data: HouseholdData;
   me: string;
   reload: () => Promise<void>;
+  /** Vuelve a leer solo algunas partes de los datos (más rápido que reload). */
+  refresh?: (keys: DataKey[]) => Promise<void>;
 }
 
 /* ───────────── Paneles (hoja inferior en móvil, ventana en escritorio) ───────────── */

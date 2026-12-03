@@ -6,7 +6,7 @@ import { errorMessage } from '../lib/supabase';
 import { Sheet, toast, type ViewProps } from './common';
 import { ExpenseForm } from './lazy';
 import { Icon } from './icons';
-import { PersonalForm } from './PersonalView';
+import { PersonalForm } from './PersonalForm';
 
 type Opening = { payment: PendingPayment; as: 'common' | 'personal' | 'ask' };
 
