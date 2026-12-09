@@ -10,34 +10,35 @@ import { isConfigured, storedSession, supabase } from './lib/supabase';
 import { useHousehold } from './lib/useHousehold';
 import { ShoppingContext, ShoppingItemsContext, useShopping } from './lib/useShopping';
 import HomeView from './views/HomeView';
-import { ExpenseForm, LazyBalance, LazyBudget, LazyCalendar, LazyCharts, LazyExpenses, LazyMap, LazyPersonal, LazySettings, LazyShopping, LazyWishes, MonthRecap, preloadSections, Section } from './views/lazy';
+import { ExpenseForm, LazyBalance, LazyBudget, LazyCalendar, LazyCharts, LazyExpenses, LazyMap, LazyPersonal, LazySettings, LazyShopping, LazyWishes, preloadSections, Section } from './views/lazy';
 import { Icon, type IconName } from './views/icons';
 import Login from './views/Login';
 import Onboarding from './views/Onboarding';
 import PendingPayments from './views/PendingPayments';
 import { WhatsNewBanner } from './views/WhatsNew';
-import { AlertsOnEntry } from './views/AlertsDialog';
-import { markCloseSeen, pendingClose } from './views/MonthClose';
 import { flushPendingDeletes, useHiddenIds, withoutHidden } from './views/undo';
 import { withSaved } from './lib/justSaved';
-import { Avatar, celebrate, DialogHost, Notice, Segmented, Toaster } from './views/common';
+import { useFeatures, type Feature } from './lib/features';
+import { Avatar, celebrate, DialogHost, Notice, Segmented, Sheet, Toaster } from './views/common';
 import { noteExpenses } from './views/motion';
 import type { HouseholdData } from './lib/useHousehold';
 
 type View = 'inicio' | 'gastos' | 'calendario' | 'mapa' | 'saldo' | 'deseos' | 'compra' | 'presupuesto' | 'graficos' | 'personal' | 'ajustes';
 
 /*
- * Navegación: seis secciones abajo, tres a cada lado del botón central para añadir un gasto (Ajustes es la última).
+ * Navegación: en el móvil, cuatro secciones abajo, dos a cada lado del botón central para añadir
+ * un gasto; Personal y Ajustes se abren tocando tu foto, arriba (desde la 3.33.0). En el ordenador
+ * van todas en la barra lateral.
  * Las secciones con dos vistas muestran un selector bajo el título. Cada vista tiene su dirección
  * (#gastos, #saldo, #presupuesto…), así que los enlaces de versiones anteriores siguen funcionando.
  */
-const SECTIONS: { id: string; label: string; short?: string; icon: IconName; views: { id: View; label: string }[] }[] = [
+const SECTIONS: { id: string; label: string; short?: string; icon: IconName; inMenu?: boolean; views: { id: View; label: string; feature?: Feature }[] }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'home', views: [{ id: 'inicio', label: 'Inicio' }] },
-  { id: 'gastos', label: 'Gastos', icon: 'receipt', views: [{ id: 'gastos', label: 'Movimientos' }, { id: 'calendario', label: 'Calendario' }, { id: 'mapa', label: 'Mapa' }, { id: 'saldo', label: 'Saldo' }] },
+  { id: 'gastos', label: 'Gastos', icon: 'receipt', views: [{ id: 'gastos', label: 'Movimientos' }, { id: 'calendario', label: 'Calendario' }, { id: 'mapa', label: 'Mapa', feature: 'mapa' }, { id: 'saldo', label: 'Saldo' }] },
   { id: 'compra', label: 'Compra', icon: 'cart', views: [{ id: 'compra', label: 'Lista de la compra' }] },
-  { id: 'presupuesto', label: 'Presupuesto', short: 'Plan', icon: 'pie', views: [{ id: 'presupuesto', label: 'Presupuesto' }, { id: 'graficos', label: 'Gráficos' }, { id: 'deseos', label: 'Deseos' }] },
-  { id: 'personal', label: 'Personal', icon: 'user', views: [{ id: 'personal', label: 'Personal' }] },
-  { id: 'ajustes', label: 'Ajustes', icon: 'settings', views: [{ id: 'ajustes', label: 'Ajustes' }] },
+  { id: 'presupuesto', label: 'Presupuesto', short: 'Plan', icon: 'pie', views: [{ id: 'presupuesto', label: 'Presupuesto' }, { id: 'graficos', label: 'Gráficos' }, { id: 'deseos', label: 'Deseos', feature: 'deseos' }] },
+  { id: 'personal', label: 'Personal', icon: 'user', inMenu: true, views: [{ id: 'personal', label: 'Personal' }] },
+  { id: 'ajustes', label: 'Ajustes', icon: 'settings', inMenu: true, views: [{ id: 'ajustes', label: 'Ajustes' }] },
 ];
 
 const ALL_VIEWS: View[] = SECTIONS.flatMap((s) => s.views.map((v) => v.id));
@@ -123,7 +124,8 @@ function Home({ userId, email }: { userId: string; email: string }) {
   // Vista abierta por última vez en cada sección, para volver a ella al tocar la sección.
   const [lastView, setLastView] = useState<Record<string, View>>({});
   const [adding, setAdding] = useState(false);
-  const [closeDismissed, setCloseDismissed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const has = useFeatures();
   const householdId = state.status === 'ready' ? state.data.household.id : null;
 
   // Los errores de la app se apuntan con quién y en qué espacio (Ajustes → Errores de la app).
@@ -184,7 +186,8 @@ function Home({ userId, email }: { userId: string; email: string }) {
   noteExpenses(data.expenses.map((e) => e.id)); // para que lo recién apuntado brille un momento
   const section = sectionOf(view);
   const current = section.views.find((v) => v.id === view)!;
-  const closeMonth = closeDismissed ? null : pendingClose(props);
+  const subviews = section.views.filter((v) => !v.feature || has(v.feature) || v.id === view);
+  const go = (s: (typeof SECTIONS)[number]) => setView(lastView[s.id] ?? s.views[0].id);
 
   return (
     <ShoppingContext.Provider value={shopping}>
@@ -193,22 +196,27 @@ function Home({ userId, email }: { userId: string; email: string }) {
       <header className="appbar">
         <div className="appbar-inner">
           {view === 'inicio' && (
-            <span className="avatar-pair appbar-pair">
+            <button className="avatar-pair appbar-pair appbar-me" onClick={() => setMenu(true)} aria-label="Personal y Ajustes">
               {state.data.members.map((m) => <Avatar key={m.user_id} members={state.data.members} userId={m.user_id} />)}
-            </span>
+            </button>
           )}
           <div className={'appbar-title' + (view === 'inicio' ? ' appbar-hello' : '')}>
             {view === 'inicio' && <p className="appbar-kicker">{state.data.household.name}</p>}
             <h1>{view === 'inicio' ? [greeting(new Date()), firstName(state.data.members, userId)].filter(Boolean).join(', ') : section.views.length > 1 ? section.label : current.label}</h1>
           </div>
+          {view !== 'inicio' && (
+            <button className="appbar-me appbar-me-small" onClick={() => setMenu(true)} aria-label="Personal y Ajustes">
+              <Avatar members={state.data.members} userId={userId} />
+            </button>
+          )}
         </div>
-        {section.views.length > 1 && (
+        {subviews.length > 1 && (
           <div className="subnav">
             <Segmented
               legend={`Vista de ${section.label}`}
               hideLegend
               value={view}
-              options={section.views.map((v) => ({ value: v.id, label: v.label }))}
+              options={subviews.map((v) => ({ value: v.id, label: v.label }))}
               onChange={setView}
             />
           </div>
@@ -224,7 +232,7 @@ function Home({ userId, email }: { userId: string; email: string }) {
             </Notice>
           )}
           <WhatsNewBanner />
-          {view === 'inicio' && <HomeView {...props} onAdd={() => setAdding(true)} quiet={closeMonth != null} />}
+          {view === 'inicio' && <HomeView {...props} onAdd={() => setAdding(true)} quiet={settling} />}
           <Section>
             {view === 'gastos' && <LazyExpenses.Component {...props} onAdd={() => setAdding(true)} />}
             {view === 'calendario' && <LazyCalendar.Component {...props} />}
@@ -246,23 +254,37 @@ function Home({ userId, email }: { userId: string; email: string }) {
             <img src="/icon.svg" alt="" />
             <span className="ellipsis">{state.data.household.name}</span>
           </div>
-          {SECTIONS.slice(0, 3).map((s) => (
-            <TabButton key={s.id} section={s} active={s === section} onClick={() => setView(lastView[s.id] ?? s.views[0].id)} />
+          {SECTIONS.slice(0, 2).map((s) => (
+            <TabButton key={s.id} section={s} active={s === section} onClick={() => go(s)} />
           ))}
           <button className="tab-add" onClick={() => setAdding(true)} aria-label="Añadir gasto">
             <span className="add-circle"><Icon name="plus" /><span className="add-text">Añadir gasto</span></span>
           </button>
-          {SECTIONS.slice(3).map((s) => (
-            <TabButton key={s.id} section={s} active={s === section} onClick={() => setView(lastView[s.id] ?? s.views[0].id)} />
+          {SECTIONS.slice(2).map((s) => (
+            <TabButton key={s.id} section={s} active={s === section} onClick={() => go(s)} />
           ))}
         </div>
       </nav>
 
-      {adding && <ExpenseForm {...props} expense={null} onClose={() => setAdding(false)} />}
-      {closeMonth && (
-        <MonthRecap {...props} month={closeMonth} onClose={() => { markCloseSeen(closeMonth); setCloseDismissed(true); }} />
+      {menu && (
+        <Sheet title="Tú" onClose={() => setMenu(false)}>
+          <ul className="list with-icons">
+            {SECTIONS.filter((s) => s.inMenu).map((s) => (
+              <li key={s.id}>
+                <button className="row-item" onClick={() => { setMenu(false); go(s); }}>
+                  <span className="icon-tile accent"><Icon name={s.icon} /></span>
+                  <span className="row-main">
+                    <span className="row-title">{s.label}</span>
+                    <span className="row-meta">{s.id === 'personal' ? 'Tus ingresos y gastos. Solo los ves tú.' : 'Vosotros, avisos, tus datos, cuenta y lo que usáis'}</span>
+                  </span>
+                  <Icon name="chevronRight" size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
       )}
-      <AlertsOnEntry data={data} waiting={closeMonth != null || settling} />
+      {adding && <ExpenseForm {...props} expense={null} onClose={() => setAdding(false)} />}
       {!settling && <EvenCelebration data={data} me={userId} />}
       <Toaster />
       <DialogHost />
@@ -279,7 +301,7 @@ function firstName(members: Member[], userId: string): string {
 
 function TabButton({ section, active, onClick }: { section: (typeof SECTIONS)[number]; active: boolean; onClick: () => void }) {
   return (
-    <button className="tab" onClick={onClick} aria-current={active ? 'page' : undefined} aria-label={section.label}>
+    <button className={'tab' + (section.inMenu ? ' tab-menu' : '')} onClick={onClick} aria-current={active ? 'page' : undefined} aria-label={section.label}>
       <Icon name={section.icon} />
       {/* En la barra del móvil va el nombre corto (si lo tiene) para que se lea bien; en la lateral, el completo. */}
       <span className="tab-label">{section.label}</span>

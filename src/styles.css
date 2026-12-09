@@ -524,7 +524,7 @@ select {
   border-top: 1px solid var(--separator);
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.tabbar-inner { max-width: var(--content-w); margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 58px repeat(3, minmax(0, 1fr)); align-items: center; }
+.tabbar-inner { max-width: var(--content-w); margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 58px repeat(2, minmax(0, 1fr)); align-items: center; }
 .tab {
   flex-direction: column;
   gap: 3px;
@@ -1317,7 +1317,7 @@ button.row-main:active:not(:disabled) { transform: none; }
 .shop-preview .cat-icon { width: 20px; height: 20px; border-radius: 6px; }
 .shop-preview .cat-icon .icon { width: 13px; height: 13px; }
 
-/* Barra inferior: tres secciones a cada lado del +. Las etiquetas van en --text-2 (contraste
+/* Barra inferior: dos secciones a cada lado del + (3.33.0); Personal y Ajustes, en tu foto de arriba. Las etiquetas van en --text-2 (contraste
    suficiente) y a 11 px; las secciones con nombre largo usan su nombre corto. */
 .tab-label-short { display: none; }
 @media (max-width: 899px) {
@@ -1325,6 +1325,15 @@ button.row-main:active:not(:disabled) { transform: none; }
   .tab:has(.tab-label-short) .tab-label:not(.tab-label-short) { display: none; }
   .tab-label-short { display: block; }
   .tab-add .add-circle { width: 50px; height: 50px; }
+  .tab.tab-menu { display: none; }
+}
+/* Tu foto arriba abre Personal y Ajustes en el móvil; en el ordenador están en la barra lateral. */
+.appbar-me { padding: 0; border-radius: 999px; background: none; min-height: 0; flex: none; }
+.appbar-me:active:not(:disabled) { transform: scale(0.94); }
+.appbar-me-small .avatar { width: 36px; height: 36px; }
+@media (min-width: 900px) {
+  .appbar-me { pointer-events: none; }
+  .appbar-me-small { display: none; }
 }
 
 /* ───────────── Compra y gastos (3.2.0) ───────────── */
@@ -2074,3 +2083,12 @@ input.doubtful-input { border-color: var(--warning-fill) !important; box-shadow:
 @media (prefers-color-scheme: dark) {
   .spend-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9); }
 }
+
+/* ───────────── App más ligera (3.33.0) ───────────── */
+/* El coach de Personal plegado en una línea; se abre al tocarlo. */
+button.coach-line { --lvl-a: var(--accent); --lvl-b: var(--cat-7); display: flex; flex-direction: row; justify-content: flex-start; min-height: 0; align-items: center; gap: var(--s3); width: 100%; text-align: left; color: var(--text); font-weight: 400; }
+button.coach-line .row-main { flex: 1; min-width: 0; }
+button.coach-line .coach-badge { flex: none; }
+/* Interruptores de «Lo que usáis» en Ajustes */
+.feature-row { display: flex; align-items: center; gap: var(--s3); }
+.feature-row input[type='checkbox'] { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }

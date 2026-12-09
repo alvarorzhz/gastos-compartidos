@@ -1,21 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { alertText, budgetAlerts } from '../lib/alerts';
 import { balanceFor, roundBalance } from '../lib/balance';
-import { calendarStats, dayTotals, heatLevel, monthGrid, upcomingFixed } from '../lib/calendar';
 import { monthlySummary, totals } from '../lib/budget';
 import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
 import { formatEuros } from '../lib/money';
 import { nameOf, partnerOf } from '../lib/people';
-import { categoryStyle } from '../lib/categoryStyle';
-import { breakdown } from '../lib/stats';
 import { budgetStreak } from '../lib/couple';
 import { goalProgress } from '../lib/savings';
-import { monthForecast, type Forecast } from '../lib/forecast';
+import type { Forecast } from '../lib/forecast';
+import { useFeatures } from '../lib/features';
 import type { Expense, SavingsGoal } from '../lib/types';
 import { staleText, useBackupHealth } from '../lib/backupHealth';
-import { Avatar, CategoryIcon, CountUp, celebrate, EmptyState, MonthNav, Notice, personTone, Ring, SectionHeader, type ViewProps, useMonth } from './common';
+import { Avatar, CountUp, celebrate, EmptyState, MonthNav, Notice, personTone, Ring, SectionHeader, type ViewProps, useMonth } from './common';
 import { ExpenseForm } from './lazy';
-import Challenges from './Challenges';
 import Duplicates from './Duplicates';
 import SettleReminder from './SettleReminder';
 import FixedSuggestions from './FixedSuggestions';
@@ -26,6 +23,11 @@ import { hasStory, MonthRecap, YearRecap } from './lazy';
 import { hasYearStory, yearToOffer } from '../lib/yearStory';
 import { ForecastInfo } from './ForecastInfo';
 
+/** «Ocio y Casa», «Ocio, Casa y Super». */
+function listNames(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+}
+
 const go = (view: string) => () => {
   location.hash = '#' + view;
 };
@@ -34,7 +36,9 @@ const go = (view: string) => () => {
  * Pantalla de inicio (rediseñada en la 3.23.0 con aire de iPhone): arriba lo del mes con su
  * anillo, luego los avisos que piden algo, una rejilla de «widgets» (saldo, hucha, quién paga
  * y calendario) y, al final, los dos últimos movimientos y en qué se os va. En la 3.26.0 se
- * aligeró: sin la tarjeta de lo último de la pareja ni el widget de caprichos.
+ * aligeró: sin la tarjeta de lo último de la pareja ni el widget de caprichos. En la 3.33.0, otra
+ * vez: fuera quién paga, el calendario, los retos, «en qué se os va», la previsión y la racha
+ * (siguen en Gastos y Presupuesto), y los avisos van en una línea cada uno.
  */
 export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?: boolean }) {
   const { data, me, onAdd, quiet = false } = props;
@@ -56,7 +60,8 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
   const sum = totals(rows);
   const partner = partnerOf(data.members, me);
   const alerts = isCurrent ? budgetAlerts(month, data.categories, data.expenses, data.budgets) : [];
-  const recent = monthExpenses.slice(0, 2);
+  const recent = monthExpenses.slice(0, 3);
+  const has = useFeatures();
   const streak = budgetStreak(today(), data.categories, data.expenses, data.budgets);
   const backups = useBackupHealth();
 
@@ -65,7 +70,6 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
   if (partner) small.push({ key: 'saldo', node: <BalanceWidget {...props} partnerId={partner.user_id} /> });
   const goal = latestGoal(data);
   if (goal) small.push({ key: 'hucha', node: <GoalWidget {...props} goal={goal} /> });
-  if (partner && sum.spentCents > 0) small.push({ key: 'pagos', node: <PayersWidget {...props} month={month} isCurrent={isCurrent} /> });
 
   return (
     <>
@@ -80,8 +84,6 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
             count={monthExpenses.length}
             isCurrent={isCurrent}
             month={month}
-            forecast={isCurrent ? monthForecast(today(), data.expenses, data.recurring) : null}
-            streak={isCurrent ? streak : 0}
           />
 
           <div className="home-feed">
@@ -89,11 +91,16 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
             {backups?.stale && (
               <Notice kind="warn" action={<button className="sm tinted" onClick={go('ajustes')}>Ver</button>}>{staleText(backups)}</Notice>
             )}
-            {alerts.map((a) => (
-              <Notice key={a.category.id} kind={a.spentCents > a.budgetCents ? 'over' : 'warn'}>{alertText(a)}</Notice>
-            ))}
+            {alerts.length > 0 && (
+              <Notice
+                kind={alerts.some((a) => a.spentCents > a.budgetCents) ? 'over' : 'warn'}
+                action={alerts.length > 1 && <button className="sm tinted" onClick={go('presupuesto')}>Ver</button>}
+              >
+                {alerts.length === 1 ? alertText(alerts[0]) : `${alerts.length} categorías al límite: ${listNames(alerts.map((a) => a.category.name))}`}
+              </Notice>
+            )}
             {isCurrent && <SettleReminder {...props} />}
-            {yearReady && (
+            {yearReady && has('historias') && (
               <button className="story-card story-card-year" onClick={() => setShowYear(true)}>
                 <span className="story-card-icon"><Icon name="star" /></span>
                 <span className="grow">
@@ -103,7 +110,7 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
                 <Icon name="play" />
               </button>
             )}
-            {offerStory && (
+            {offerStory && has('historias') && (
               <button className="story-card" onClick={() => setStory(storyMonth)}>
                 <span className="story-card-icon"><Icon name="sparkles" /></span>
                 <span className="grow">
@@ -114,7 +121,7 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
               </button>
             )}
             {isCurrent && <Duplicates {...props} onOpen={setEditing} />}
-            {isCurrent && <FixedSuggestions {...props} />}
+            {isCurrent && <FixedSuggestions {...props} collapsed />}
             {!partner && (
               <Notice icon="users" action={<button className="sm tinted" onClick={go('ajustes')}>Invitar</button>}>
                 Aún estás solo/a en este espacio. Invita a tu pareja desde Ajustes para compartir los gastos.
@@ -126,10 +133,7 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
             {small.map((w, i) => (
               <div key={w.key} className={'widget-slot' + (small.length % 2 === 1 && i === small.length - 1 ? ' widget-wide' : '')}>{w.node}</div>
             ))}
-            <div className="widget-slot widget-wide"><CalendarWidget {...props} month={month} /></div>
           </div>
-
-          {isCurrent && <Challenges {...props} hideIdle />}
         </div>
 
         <div className="home-col">
@@ -156,8 +160,6 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
               </ul>
             )}
           </section>
-
-          <CategoryBreakdown rows={rows} total={sum.spentCents} />
         </div>
       </div>
 
@@ -171,7 +173,7 @@ export default function HomeView(props: ViewProps & { onAdd: () => void; quiet?:
 type BudgetStatus = 'ok' | 'warn' | 'over';
 
 /** Tarjeta principal: gasto del mes con un anillo del presupuesto, como los de Actividad. */
-export function SpendCard({ spent, budgetedSpent = spent, budget, count, isCurrent, month, forecast = null, streak = 0 }: {
+export function SpendCard({ spent, budgetedSpent = spent, budget, count, isCurrent, month }: {
   spent: number;
   /** Lo gastado en categorías con presupuesto: es lo único que se compara con él. */
   budgetedSpent?: number;
@@ -179,9 +181,6 @@ export function SpendCard({ spent, budgetedSpent = spent, budget, count, isCurre
   count: number;
   isCurrent: boolean;
   month?: string;
-  forecast?: Forecast | null;
-  /** Meses seguidos dentro del presupuesto hasta el pasado. */
-  streak?: number;
 }) {
   const left = budget - budgetedSpent;
   const ratio = budget > 0 ? budgetedSpent / budget : 0;
@@ -229,13 +228,6 @@ export function SpendCard({ spent, budgetedSpent = spent, budget, count, isCurre
           <span>No hay presupuesto para este mes.</span>
           <button className="link-btn small" onClick={go('presupuesto')}>Poner presupuesto</button>
         </div>
-      )}
-      {forecast && <ForecastLine forecast={forecast} budget={budget} budgetedShare={spent > 0 ? budgetedSpent / spent : 1} />}
-      {streak > 0 && (
-        <p className="streak">
-          <span aria-hidden>🔥</span>
-          <span>{streak === 1 ? 'El mes pasado cumplisteis el presupuesto.' : `Lleváis ${streak} meses seguidos dentro del presupuesto.`} {status === 'over' ? '¡A recuperar la racha!' : '¡Seguid así!'}</span>
-        </p>
       )}
     </section>
   );
@@ -301,107 +293,8 @@ function GoalWidget({ data, goal }: ViewProps & { goal: SavingsGoal }) {
   );
 }
 
-/** Quién ha pagado más este mes, en un anillo de dos colores. */
-function PayersWidget({ data, me, month, isCurrent }: ViewProps & { month: string; isCurrent: boolean }) {
-  const byPayer = breakdown(data.expenses, month, (e) => e.paid_by);
-  const top = byPayer[0];
-  return (
-    <button className="widget" onClick={go('gastos')} aria-label={`Quién ha pagado ${isCurrent ? 'este mes' : 'ese mes'}: ${byPayer.map((s) => `${nameOf(data.members, s.id, me)} ${Math.round(s.share * 100)} %`).join(', ')}`}>
-      <WidgetHead icon="users" tone="green" title="Quién paga" />
-      <span className="widget-row">
-        <Ring segments={byPayer.map((s) => ({ share: s.share, className: 'stroke-person-' + personTone(data.members, s.id) }))} size={54} stroke={7} label="Reparto de lo pagado">
-          {top && <Avatar members={data.members} userId={top.id} size="sm" />}
-        </Ring>
-        <span className="widget-legend">
-          {byPayer.map((s) => (
-            <span key={s.id}>
-              <span className={'dot fill-person-' + personTone(data.members, s.id)} />
-              {nameOf(data.members, s.id, me)} <strong>{Math.round(s.share * 100)}%</strong>
-            </span>
-          ))}
-        </span>
-      </span>
-      <span className="widget-caption">{top ? `${nameOf(data.members, top.id, me)} ${top.id === me ? 'has' : 'ha'} pagado ${formatEuros(top.cents)}` : ''}</span>
-    </button>
-  );
-}
-
-/** El mes en puntos de colores (más intenso, más gasto) que abre el calendario. */
-function CalendarWidget({ data, month }: ViewProps & { month: string }) {
-  const todayIso = today();
-  const totals = dayTotals(data.expenses, month);
-  const max = Math.max(0, ...[...totals.values()].map((t) => t.cents));
-  const stats = calendarStats(totals, month, todayIso);
-  const fixed = upcomingFixed(data.recurring, month, todayIso);
-  const isCurrent = month === monthOf(todayIso);
-  const todayCents = totals.get(todayIso)?.cents ?? 0;
-  return (
-    <button className="widget widget-calendar" onClick={go('calendario')} aria-label={`Calendario de ${formatMonth(month)}: ${stats.quietDays} días sin gastar`}>
-      <span className="widget-cal-side">
-        <WidgetHead icon="calendar" tone="red" title="Calendario" />
-        <span className="widget-value">{stats.quietDays}<small> {stats.quietDays === 1 ? 'día' : 'días'}</small></span>
-        <span className="widget-caption">
-          sin gastar{isCurrent ? ` · hoy ${todayCents > 0 ? formatEuros(todayCents) : 'nada'}` : ''}
-          {fixed.size > 0 && <><br />{fixed.size === 1 ? '1 fijo por llegar' : `${[...fixed.values()].flat().length} fijos por llegar`}</>}
-        </span>
-      </span>
-      <span className="widget-cal-grid" aria-hidden>
-        {monthGrid(month).flat().map((d) => (
-          monthOf(d) !== month
-            ? <span key={d} className="widget-cal-dot cal-out" />
-            : <span key={d} className={'widget-cal-dot cal-level-' + heatLevel(totals.get(d)?.cents ?? 0, max) + (d === todayIso ? ' cal-today' : '') + (fixed.has(d) ? ' cal-has-fixed' : '')} />
-        ))}
-      </span>
-    </button>
-  );
-}
-
-/** En qué se os va: una barra de colores como la del almacenamiento del iPhone y la lista. */
-function CategoryBreakdown({ rows, total }: { rows: ReturnType<typeof monthlySummary>; total: number }) {
-  const spent = rows.filter((r) => r.spentCents > 0);
-  if (spent.length === 0 || total <= 0) return null;
-  // Solo las 3 en las que más se gasta; el resto, juntas en «Otras».
-  const top = spent.slice(0, 3);
-  const rest = spent.slice(3).reduce((a, r) => a + r.spentCents, 0);
-  return (
-    <section className="section" aria-labelledby="home-categories">
-      <SectionHeader
-        id="home-categories"
-        title="En qué se os va"
-        action={<button className="link-btn small" onClick={go('presupuesto')}>Ver presupuesto</button>}
-      />
-      <div className="card storage">
-        <div className="storage-bar" aria-hidden>
-          {top.map((r) => (
-            <span key={r.category.id} className={'tone-' + categoryStyle(r.category.name).tone + ' fill-tone'} style={{ flexGrow: r.spentCents }} />
-          ))}
-          {rest > 0 && <span className="storage-rest" style={{ flexGrow: rest }} />}
-        </div>
-        <ul className="storage-list">
-          {top.map((r) => (
-            <li key={r.category.id}>
-              <CategoryIcon name={r.category.name} size="sm" />
-              <span className="grow ellipsis">{r.category.name}</span>
-              <span className="muted small">{Math.round((r.spentCents / total) * 100)} %</span>
-              <span className="money">{formatEuros(r.spentCents)}</span>
-            </li>
-          ))}
-          {rest > 0 && (
-            <li>
-              <span className="storage-rest-dot" aria-hidden />
-              <span className="grow">Otras</span>
-              <span className="muted small">{Math.round((rest / total) * 100)} %</span>
-              <span className="money">{formatEuros(rest)}</span>
-            </li>
-          )}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 /** "A este ritmo, acabaréis el mes en unos 1.350 €", comparado con el presupuesto si lo hay, con su porqué. */
-function ForecastLine({ forecast, budget, budgetedShare }: { forecast: Forecast; budget: number; budgetedShare: number }) {
+export function ForecastLine({ forecast, budget, budgetedShare }: { forecast: Forecast; budget: number; budgetedShare: number }) {
   const rounded = Math.round(forecast.cents / 1000) * 1000; // a decenas de euros: es una estimación
   // Con el límite solo se compara la parte de las categorías que tienen presupuesto.
   const diff = budget - Math.round((forecast.cents * budgetedShare) / 1000) * 1000;
@@ -449,37 +342,28 @@ function ForecastLine({ forecast, budget, budgetedShare }: { forecast: Forecast;
 
 const PARTY_KEY = 'gastos.fiestaMes';
 
-/** Los primeros días del mes, si el anterior acabó dentro del presupuesto, se celebra (una vez). */
+/**
+ * Los primeros días del mes, si el anterior acabó dentro del presupuesto, sale el confeti (una
+ * vez). Desde la 3.33.0 sin tarjeta: la racha se ve en Presupuesto.
+ */
 function GoodMonth({ month, streak, quiet }: { month: string; streak: number; quiet: boolean }) {
   const early = Number(today().slice(8)) <= 10;
-  const [seen, setSeen] = useState(() => readPartySeen() === month);
-  const show = early && streak > 0 && !seen;
+  const show = early && streak > 0 && readPartySeen() !== month;
 
   useEffect(() => {
     if (!show || quiet) return;
-    const t = setTimeout(() => celebrate(`¡${formatMonth(month).split(' ')[0]} dentro del presupuesto!`), 500);
+    const t = setTimeout(() => {
+      celebrate(`¡${formatMonth(month).split(' ')[0]} dentro del presupuesto!`);
+      try {
+        localStorage.setItem(PARTY_KEY, month);
+      } catch {
+        // Sin almacenamiento: se vuelve a celebrar la próxima vez.
+      }
+    }, 500);
     return () => clearTimeout(t);
   }, [show, quiet, month]);
 
-  if (!show) return null;
-  const close = () => {
-    try {
-      localStorage.setItem(PARTY_KEY, month);
-    } catch {
-      // Sin almacenamiento: se vuelve a enseñar la próxima vez.
-    }
-    setSeen(true);
-  };
-  return (
-    <div className="good-month">
-      <span className="good-month-emoji" aria-hidden>🎉</span>
-      <span className="grow">
-        <strong>¡{formatMonth(month).split(' ')[0]} dentro del presupuesto!</strong>
-        <span>{streak === 1 ? 'Buen trabajo en equipo.' : `Ya van ${streak} meses seguidos. Buen trabajo en equipo.`}</span>
-      </span>
-      <button className="icon-btn" onClick={close} aria-label="Cerrar"><Icon name="close" size={18} /></button>
-    </div>
-  );
+  return null;
 }
 
 function readPartySeen(): string | null {

@@ -10,10 +10,12 @@ import { Icon } from './icons';
  * Descarga el resumen del mes en PDF. El dibujo (pdf-lib) se baja solo al pulsar, para no
  * hacer más pesada la app; el PDF se hace en el propio móvil y no se sube a ningún sitio.
  */
-export default function ReportButton({ data, month, className = 'pill', label = 'Descargar PDF' }: Pick<ViewProps, 'data'> & {
+export default function ReportButton({ data, month, className = 'pill', label = 'Descargar PDF', meta }: Pick<ViewProps, 'data'> & {
   month: string;
   className?: string;
   label?: string;
+  /** Con texto debajo, se pinta como una fila de lista (Presupuesto → Resúmenes). */
+  meta?: string;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -34,7 +36,12 @@ export default function ReportButton({ data, month, className = 'pill', label = 
 
   return (
     <button type="button" className={className} onClick={() => void download()} disabled={busy}>
-      {busy ? <Spinner label="Preparando…" /> : <><Icon name="download" size={16} /> {label}</>}
+      {busy ? <Spinner label="Preparando…" /> : meta ? (
+        <>
+          <span className="icon-tile accent"><Icon name="download" /></span>
+          <span className="row-main"><span className="row-title">{label}</span><span className="row-meta">{meta}</span></span>
+        </>
+      ) : <><Icon name="download" size={16} /> {label}</>}
     </button>
   );
 }

@@ -23,6 +23,12 @@ test.afterEach(({ page }) => {
 
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 
+/** Personal y Ajustes no están en la barra del móvil (3.33.0): se abren tocando tu foto, arriba. */
+async function openFromMenu(page: Page, name: 'Personal' | 'Ajustes') {
+  await page.getByRole('button', { name: 'Personal y Ajustes' }).click();
+  await page.getByRole('dialog', { name: 'Tú' }).getByRole('button', { name: new RegExp('^' + name) }).click();
+}
+
 test('sin sesión se ve la pantalla para entrar', async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page, { loggedIn: false });
@@ -43,9 +49,13 @@ test('todas las secciones se abren sin fallos', async ({ page }) => {
     ['Ajustes', 'Ajustes'],
     ['Inicio', 'Ana'],
   ]) {
-    await tabs(page).getByRole('button', { name: tab, exact: true }).click();
+    if (tab === 'Personal' || tab === 'Ajustes') await openFromMenu(page, tab);
+    else await tabs(page).getByRole('button', { name: tab, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText(heading);
   }
+  // En el móvil la barra de abajo solo tiene 4 secciones y el +.
+  await expect(tabs(page).getByRole('button', { name: 'Personal', exact: true })).toBeHidden();
+  await expect(tabs(page).getByRole('button', { name: 'Ajustes', exact: true })).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -106,7 +116,7 @@ test('añadir a la lista de la compra', async ({ page }) => {
 
 test('Ajustes: historial de cambios, recuperar un borrado y copias', async ({ page }) => {
   const fake = await openApp(page);
-  await tabs(page).getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await openFromMenu(page, 'Ajustes');
   await page.getByRole('button', { name: /Tus datos/ }).click();
 
   const history = page.getByRole('region', { name: 'Historial de cambios' });
@@ -172,13 +182,11 @@ test('Inicio: el aviso para saldar anota el pago con «Ya está saldado»', asyn
 
 test('Presupuesto: el resumen del año se abre en pantallas', async ({ page }) => {
   const errors = watchErrors(page);
-  const prev = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
-  const seen = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-01`;
-  await page.addInitScript((m) => localStorage.setItem('gastos.cierreVisto', m), seen);
   await openApp(page);
   await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
   const year = String(new Date().getFullYear());
-  await page.getByRole('button', { name: `Resumen de ${year}` }).click();
+  await page.getByRole('button', { name: 'Resúmenes' }).click();
+  await page.getByRole('dialog', { name: 'Resúmenes' }).getByRole('button', { name: new RegExp(`^Resumen de ${year}`) }).click();
   const story = page.getByRole('dialog', { name: `Vuestro ${year}, en historia` });
   await expect(story.getByText(`Así va vuestro ${year}`)).toBeVisible();
   await story.getByRole('button', { name: 'Pausar' }).click();
@@ -212,7 +220,7 @@ test('viajes: crear uno nuevo', async ({ page }) => {
 
 test('personal: un gasto propio no sale en los comunes', async ({ page }) => {
   const fake = await openApp(page);
-  await tabs(page).getByRole('button', { name: 'Personal', exact: true }).click();
+  await openFromMenu(page, 'Personal');
   await page.getByRole('button', { name: 'Gasto', exact: true }).click();
   await page.getByLabel('Importe').fill('9,99');
   await page.getByLabel(/Concepto|Nota/).fill('Gimnasio');
@@ -254,7 +262,7 @@ test('sin conexión: el gasto se queda pendiente y se sube al volver', async ({ 
 
 test('Ajustes: errores de la app, verlos, borrarlos y apuntar uno nuevo', async ({ page }) => {
   const fake = await openApp(page);
-  await tabs(page).getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await openFromMenu(page, 'Ajustes');
   await page.getByRole('button', { name: /Tus datos/ }).click();
   const errors = page.getByRole('region', { name: 'Errores de la app' });
   await expect(errors.getByText(/reading 'id'/)).toBeVisible();
@@ -356,12 +364,9 @@ test('Presupuesto: propone límites según los últimos 3 meses', async ({ page 
     const spent_on = `${spent.getFullYear()}-${String(spent.getMonth() + 1).padStart(2, '0')}-10`;
     tables.expenses.push({ ...tables.expenses[0], id: `e-old-${back}`, amount_cents: cents, spent_on, note: 'Súper' });
   }
-  // La historia del mes pasado ya vista, para que no tape la pantalla.
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const seen = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-01`;
-  await page.addInitScript((m) => localStorage.setItem('gastos.cierreVisto', m), seen);
   const fake = await openApp(page, { tables });
   await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
+  await page.getByText(/límites? a vuestra medida/).locator('..').getByRole('button', { name: 'Ver' }).click();
   const card = page.getByRole('region', { name: 'Límites a vuestra medida' });
   await expect(card.getByText('Supermercado')).toBeVisible();
   await expect(card.getByText('310,00 €', { exact: true })).toBeVisible();
@@ -372,22 +377,22 @@ test('Presupuesto: propone límites según los últimos 3 meses', async ({ page 
   ]);
 });
 
-test('Presupuesto: proponer un reto de pareja y verlo en Inicio', async ({ page }) => {
+test('Presupuesto: proponer un reto de pareja y verlo allí', async ({ page }) => {
   const fake = await openApp(page);
-  // Sin retos, Inicio no enseña la tarjeta: se propone desde Presupuesto.
+  // Inicio ya no enseña retos (3.33.0): van en Presupuesto.
   await expect(page.getByRole('region', { name: 'Retos de pareja' })).toHaveCount(0);
   await page.goto('/#presupuesto');
+  await expect(page.getByRole('region', { name: 'Retos de pareja' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Proponer un reto' }).click();
   const sheet = page.getByRole('dialog', { name: 'Proponer un reto' });
   await expect(sheet.getByText('Una semana sin gastos de Ocio')).toBeVisible();
   if (process.env.CAPTURAS) await sheet.screenshot({ path: `${process.env.CAPTURAS}/1-proponer.png` });
   await sheet.getByRole('listitem').filter({ hasText: 'Una semana sin gastos de Ocio' }).getByRole('button', { name: 'Proponer' }).click();
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST challenges')?.body).toMatchObject({ kind: 'without', category_id: 'c-ocio', title: 'Una semana sin gastos de Ocio' });
-  await page.goto('/#inicio');
   await expect(page.getByRole('region', { name: 'Retos de pareja' }).getByText('Esperando a que Bea lo acepte')).toBeVisible();
 });
 
-test('Inicio: aceptar el reto que propone la pareja y ver cómo vais', async ({ page }) => {
+test('Presupuesto: aceptar el reto que propone la pareja y ver cómo vais', async ({ page }) => {
   const tables = sampleData();
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -398,6 +403,7 @@ test('Inicio: aceptar el reto que propone la pareja y ver cómo vais', async ({ 
     keyword: null, goal_id: null, amount_cents: 30000, starts_on: iso(first), ends_on: iso(last), proposed_by: BEA, accepted_at: null, created_at: now.toISOString(),
   });
   const fake = await openApp(page, { tables });
+  await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
   const card = page.getByRole('region', { name: 'Retos de pareja' });
   await expect(card.getByText('Bea te propone un reto')).toBeVisible();
   await card.getByRole('button', { name: 'Aceptar' }).click();
@@ -424,8 +430,10 @@ test('personal: el coach pone nota, calcula el colchón y compara con tu mes nor
   tables.personal_entries.push(entry('income', 200000, '2026-10-01', 'Nómina'), entry('expense', 60000, '2026-10-05', 'Supermercado'), entry('expense', 25000, '2026-10-12', 'Comida fuera'));
   tables.personal_budgets.push({ user_id: ANA, category: 'Comida fuera', amount_cents: 15000, updated_at: '2026-01-01T00:00:00Z' });
   await openApp(page, { tables });
-  await tabs(page).getByRole('button', { name: 'Personal', exact: true }).click();
+  await openFromMenu(page, 'Personal');
 
+  // Sale plegado en una línea con la nota; al tocarlo se abre.
+  await page.getByRole('button', { name: /Tu coach/ }).click();
   await expect(page.getByRole('heading', { name: 'Tu coach' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Nota del mes: \d+ de 100/ })).toBeVisible();
   await expect(page.getByText(/Te has pasado 100,00\s€ en Comida fuera/)).toBeVisible();
@@ -483,6 +491,7 @@ test('Presupuesto: descargar el resumen del mes en PDF', async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page);
   await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
+  await page.getByRole('button', { name: 'Resúmenes' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Resumen en PDF' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^resumen-\d{4}-\d{2}\.pdf$/);
   const chunks: Buffer[] = [];
@@ -497,7 +506,7 @@ test('Presupuesto: descargar el resumen del mes en PDF', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Inicio: la previsión dice de dónde sale y si hay pocos datos', async ({ page }) => {
+test('Presupuesto: la previsión dice de dónde sale y si hay pocos datos', async ({ page }) => {
   const errors = watchErrors(page);
   await page.clock.setFixedTime(new Date('2026-10-20T10:00:00'));
   const tables = sampleData();
@@ -505,6 +514,8 @@ test('Inicio: la previsión dice de dónde sale y si hay pocos datos', async ({ 
   tables.expenses = [3, 5, 8, 11, 14, 17].map((d, i) => ({ ...base, id: `e-v${i}`, amount_cents: 3000 + i * 250, spent_on: `2026-10-${String(d).padStart(2, '0')}`, note: 'Súper' }));
   tables.expenses.push({ ...base, id: 'e-alq', amount_cents: 70000, spent_on: '2026-10-01', note: 'Alquiler', recurring_id: 'r-1' });
   await openApp(page, { tables });
+  await expect(page.locator('.forecast')).toHaveCount(0); // ya no está en Inicio (3.33.0)
+  await tabs(page).getByRole('button', { name: 'Presupuesto', exact: true }).click();
   const forecast = page.locator('.forecast');
   await expect(forecast).toContainText('A este ritmo acabaréis el mes');
   await expect(forecast.getByText('Bastante fiable')).toBeVisible();
@@ -512,7 +523,7 @@ test('Inicio: la previsión dice de dónde sale y si hay pocos datos', async ({ 
   await expect(forecast).toContainText('en 6 gastos durante 20 días');
   await expect(forecast).toContainText('Fijos ya apuntados');
   await expect(forecast).toContainText('Qué supone');
-  if (process.env.CAPTURAS) await page.getByRole('region', { name: 'Gasto del mes' }).screenshot({ path: `${process.env.CAPTURAS}/4-prevision-inicio.png` });
+  if (process.env.CAPTURAS) await page.locator('.forecast').screenshot({ path: `${process.env.CAPTURAS}/4-prevision.png` });
   expect(errors).toEqual([]);
 });
 
@@ -528,7 +539,7 @@ test('Personal: la tendencia explica con qué meses se calcula', async ({ page }
     tables.personal_entries.push(entry('income', 200000, `${m}-01`, 'Nómina'), entry('expense', cents, `${m}-10`, 'Supermercado'));
   }
   await openApp(page, { tables });
-  await tabs(page).getByRole('button', { name: 'Personal', exact: true }).click();
+  await openFromMenu(page, 'Personal');
   const trend = page.getByRole('region', { name: 'Tendencia' });
   await expect(trend.getByText('Pocos datos todavía')).toBeVisible();
   await trend.getByRole('button', { name: '¿De dónde sale?' }).click();
@@ -689,4 +700,44 @@ test('rapidez: el gasto nuevo sale en la lista al guardar, sin recargarlo todo',
   expect(fake.tables.expenses.some((e) => e.note === 'Panadería')).toBe(true);
   await page.waitForTimeout(1000);
   expect(reads).toEqual(['expenses']);
+});
+
+test('Ajustes → Lo que usáis: apagar el mapa quita su pestaña, y se vuelve a encender', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openApp(page);
+  await tabs(page).getByRole('button', { name: 'Gastos', exact: true }).click();
+  await expect(page.locator('label', { hasText: /^Mapa$/ })).toBeVisible();
+  await openFromMenu(page, 'Ajustes');
+  await page.getByRole('button', { name: /Lo que usáis/ }).click();
+  await page.getByRole('switch', { name: 'Mapa' }).uncheck();
+  await tabs(page).getByRole('button', { name: 'Gastos', exact: true }).click();
+  await expect(page.locator('label', { hasText: /^Calendario$/ })).toBeVisible();
+  await expect(page.locator('label', { hasText: /^Mapa$/ })).toHaveCount(0);
+  // Se recuerda al volver a abrir la app.
+  await page.reload();
+  await expect(page.locator('label', { hasText: /^Calendario$/ })).toBeVisible();
+  await expect(page.locator('label', { hasText: /^Mapa$/ })).toHaveCount(0);
+  await openFromMenu(page, 'Ajustes');
+  await page.getByRole('button', { name: /Lo que usáis/ }).click();
+  await page.getByRole('switch', { name: 'Mapa' }).check();
+  await tabs(page).getByRole('button', { name: 'Gastos', exact: true }).click();
+  await expect(page.locator('label', { hasText: /^Mapa$/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Inicio: lo que parece un gasto fijo sale en una línea y se abre al tocarlo', async ({ page }) => {
+  const tables = sampleData();
+  const now = new Date();
+  for (const back of [1, 2, 3]) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 5);
+    const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-05`;
+    tables.expenses.push({ ...tables.expenses[0], id: `e-alq-${back}`, amount_cents: 90000, spent_on, note: 'Alquiler', category_id: 'c-casa' });
+  }
+  await openApp(page, { tables });
+  const line = page.locator('.notice', { hasText: 'Alquiler parece un gasto fijo' });
+  await expect(line).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Esto parece un gasto fijo' })).toHaveCount(0);
+  await line.getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByRole('heading', { name: 'Esto parece un gasto fijo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hacer fijo' })).toBeVisible();
 });

@@ -28,6 +28,7 @@ import { conflictTitle, editState } from '../lib/editConflict';
 import { expenseDiff } from '../lib/history';
 import { reportError } from '../lib/errorLog';
 import { currentSpot, within } from '../lib/geo';
+import { isOn } from '../lib/features';
 import { rememberSaved } from '../lib/justSaved';
 import type { Spot } from '../lib/places';
 
@@ -69,7 +70,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
   const spotRef = useRef<Promise<Spot | null> | null>(null);
   const refreshExpenses = () => (refresh ? refresh(['expenses']) : reload());
   useEffect(() => {
-    if (!expense && !template && !prefill && !startAsFixed) spotRef.current = currentSpot();
+    if (!expense && !template && !prefill && !startAsFixed && isOn('mapa')) spotRef.current = currentSpot();
   }, [expense, template, prefill, startAsFixed]);
   const live = base && !isQueued(base.id) ? data.expenses.find((e) => e.id === base.id) : undefined;
   const liveState = base && !isQueued(base.id) ? editState(base, live) : 'same';

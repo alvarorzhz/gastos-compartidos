@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { ALERT_OPTIONS, alertText, budgetAlerts } from '../lib/alerts';
+import { ALERT_OPTIONS } from '../lib/alerts';
 import { effectiveBudgets, monthlySummary, totals, type BudgetRow } from '../lib/budget';
 import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
 import { centsToInput, formatEuros, parseEuros } from '../lib/money';
@@ -7,10 +7,14 @@ import { errorMessage, supabase } from '../lib/supabase';
 import type { AlertPercent } from '../lib/types';
 import BudgetSuggestions from './BudgetSuggestions';
 import { AmountField, CategoryIcon, CountUp, MonthNav, Notice, Progress, SectionHeader, Segmented, Sheet, toast, type ViewProps, useMonth } from './common';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { MonthCloseSheet } from './MonthClose';
 import ReportButton from './ReportButton';
-import { ProposeChallengeButton } from './Challenges';
+import Challenges, { ProposeChallengeButton } from './Challenges';
+import { ForecastLine } from './HomeView';
+import { monthForecast } from '../lib/forecast';
+import { budgetStreak } from '../lib/couple';
+import { useFeatures } from '../lib/features';
 import { hasStory, MonthRecap, YearRecap } from './lazy';
 import { hasYearStory } from '../lib/yearStory';
 import Savings from './Savings';
@@ -21,12 +25,17 @@ export default function BudgetView(props: ViewProps) {
   const [showClose, setShowClose] = useState(false);
   const [showStory, setShowStory] = useState(false);
   const [showYear, setShowYear] = useState(false);
+  const [showSummaries, setShowSummaries] = useState(false);
+  const has = useFeatures();
   const [editing, setEditing] = useState<BudgetRow | null>(null);
   const rows = monthlySummary(month, data.categories, data.expenses, data.budgets);
   const sum = totals(rows);
   const hasBudget = rows.some((r) => r.budgetCents != null);
   const isCurrent = month === monthOf(today());
-  const alerts = isCurrent ? budgetAlerts(month, data.categories, data.expenses, data.budgets) : [];
+  const forecast = isCurrent ? monthForecast(today(), data.expenses, data.recurring) : null;
+  const streak = isCurrent ? budgetStreak(today(), data.categories, data.expenses, data.budgets) : 0;
+  const story = has('historias') && hasStory(props, month);
+  const yearStory = has('historias') && hasYearStory(data, month.slice(0, 4));
   // Solo cuenta contra el presupuesto lo gastado en categorías que lo tienen.
   const left = sum.budgetCents - sum.budgetedSpentCents;
   const ratio = sum.budgetCents > 0 ? sum.budgetedSpentCents / sum.budgetCents : 0;
@@ -77,29 +86,23 @@ export default function BudgetView(props: ViewProps) {
             Aún no tenéis presupuesto este mes. Toca una categoría de abajo para ponerle un límite: se mantendrá los meses siguientes hasta que lo cambies.
           </Notice>
         )}
+        {forecast && <ForecastLine forecast={forecast} budget={sum.budgetCents} budgetedShare={sum.spentCents > 0 ? sum.budgetedSpentCents / sum.spentCents : 1} />}
+        {streak > 0 && (
+          <p className="streak">
+            <span aria-hidden>🔥</span>
+            <span>{streak === 1 ? 'El mes pasado cumplisteis el presupuesto.' : `Lleváis ${streak} meses seguidos dentro del presupuesto.`} {status === 'over' ? '¡A recuperar la racha!' : '¡Seguid así!'}</span>
+          </p>
+        )}
+        {/* Desde la 3.33.0, los resúmenes van todos juntos en una lista, para no llenar esto de botones. */}
         <div className="row wrap">
-          {hasStory(props, month) && (
-            <button className="pill" onClick={() => setShowStory(true)}><Icon name="sparkles" size={16} /> Historia del mes</button>
-          )}
-          <button className="pill" onClick={() => setShowClose(true)}><Icon name="list" size={16} /> Resumen del mes</button>
-          {hasYearStory(data, month.slice(0, 4)) && (
-            <button className="pill" onClick={() => setShowYear(true)}><Icon name="star" size={16} /> Resumen de {month.slice(0, 4)}</button>
-          )}
-          <ReportButton data={data} month={month} label="Resumen en PDF" />
-          <button className="pill" onClick={() => (location.hash = '#graficos')}><Icon name="chart" size={16} /> Ver evolución</button>
-          {isCurrent && <ProposeChallengeButton {...props} />}
+          <button className="pill" onClick={() => setShowSummaries(true)}><Icon name="list" size={16} /> Resúmenes</button>
+          {isCurrent && has('retos') && <ProposeChallengeButton {...props} />}
         </div>
       </section>
 
-      {alerts.length > 0 && (
-        <div className="stack-sm" aria-label="Avisos de presupuesto">
-          {alerts.map((a) => (
-            <Notice key={a.category.id} kind={a.spentCents > a.budgetCents ? 'over' : 'warn'}>{alertText(a)}</Notice>
-          ))}
-        </div>
-      )}
+      {isCurrent && has('retos') && <Challenges {...props} hideIdle />}
 
-      {isCurrent && <BudgetSuggestions {...props} month={month} />}
+      {isCurrent && <BudgetSuggestions {...props} month={month} collapsed />}
 
       <section className="section" aria-labelledby="budget-categories">
         <SectionHeader id="budget-categories" title="Por categoría" />
@@ -109,17 +112,40 @@ export default function BudgetView(props: ViewProps) {
           ))}
         </ul>
         <p className="muted small" style={{ padding: '0 var(--s1)' }}>
-          Toca una categoría para cambiar su presupuesto o cuándo avisar. Los avisos salen al abrir la app y en Inicio.
+          Toca una categoría para cambiar su presupuesto o cuándo avisar. Los avisos salen en Inicio.
         </p>
       </section>
 
       <Savings {...props} />
 
       {editing && <BudgetSheet {...props} month={month} row={editing} onClose={() => setEditing(null)} />}
+      {showSummaries && (
+        <Sheet title="Resúmenes" subtitle={formatMonth(month)} onClose={() => setShowSummaries(false)}>
+          <ul className="list with-icons summaries">
+            {story && <SummaryRow icon="sparkles" title="Historia del mes" meta="El mes contado en pantallas" onClick={() => { setShowSummaries(false); setShowStory(true); }} />}
+            <SummaryRow icon="list" title="Resumen del mes" meta="Presupuesto, categorías, quién pagó y saldo" onClick={() => { setShowSummaries(false); setShowClose(true); }} />
+            {yearStory && <SummaryRow icon="star" title={`Resumen de ${month.slice(0, 4)}`} meta="El año entero, en historia" onClick={() => { setShowSummaries(false); setShowYear(true); }} />}
+            <SummaryRow icon="chart" title="Ver evolución" meta="Gráficos mes a mes" onClick={() => { setShowSummaries(false); location.hash = '#graficos'; }} />
+            <li><ReportButton data={data} month={month} className="row-item" label="Resumen en PDF" meta="Para guardarlo o enseñarlo" /></li>
+          </ul>
+        </Sheet>
+      )}
       {showClose && <MonthCloseSheet {...props} month={month} onClose={() => setShowClose(false)} />}
       {showStory && <MonthRecap {...props} month={month} onClose={() => setShowStory(false)} />}
       {showYear && <YearRecap {...props} year={month.slice(0, 4)} onClose={() => setShowYear(false)} />}
     </>
+  );
+}
+
+function SummaryRow({ icon, title, meta, onClick }: { icon: IconName; title: string; meta: string; onClick: () => void }) {
+  return (
+    <li>
+      <button className="row-item" onClick={onClick}>
+        <span className="icon-tile accent"><Icon name={icon} /></span>
+        <span className="row-main"><span className="row-title">{title}</span><span className="row-meta">{meta}</span></span>
+        <Icon name="chevronRight" size={18} />
+      </button>
+    </li>
   );
 }
 
