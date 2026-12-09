@@ -6,6 +6,7 @@ import { frequencyText, monthlyEquivalent, nextDate } from '../lib/recurring';
 import type { PersonalEntry, PersonalRecurring } from '../lib/types';
 import { capitalize, CategoryIcon, CountUp, EmptyState, MonthNav, Notice, Sheet, type ViewProps, useMonth } from './common';
 import { Icon } from './icons';
+import { useFeatures } from '../lib/features';
 import ImportStatement from './ImportStatement';
 import { PersonalBudgetSection, PersonalTrends } from './PersonalBudget';
 import PersonalCoach from './PersonalCoach';
@@ -16,6 +17,7 @@ import { PersonalForm } from './PersonalForm';
 export default function PersonalView(props: ViewProps) {
   const { data, me } = props;
   const [month, setMonth] = useMonth();
+  const has = useFeatures();
   const [editing, setEditing] = useState<PersonalEntry | 'expense' | 'income' | null>(null);
   const [template, setTemplate] = useState<PersonalRecurring | null>(null);
   const [showFixed, setShowFixed] = useState(false);
@@ -77,7 +79,7 @@ export default function PersonalView(props: ViewProps) {
         </Notice>
       )}
 
-      <PersonalCoach {...props} month={month} />
+      {has('coach') && <PersonalCoach {...props} month={month} />}
 
       <PersonalReviewCard review={review} onOpen={() => setReviewing(true)} />
 

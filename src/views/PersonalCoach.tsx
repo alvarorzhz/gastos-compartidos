@@ -3,10 +3,14 @@ import { compareWithNormal, CUSHION_GOAL, CUSHION_MIN, emergencyCushion, formatM
 import { formatMonth, today } from '../lib/dates';
 import { formatEuros } from '../lib/money';
 import { easeOutCubic, prefersReducedMotion } from '../lib/motion';
-import { SectionHeader, type ViewProps } from './common';
+import { SectionHeader, useSticky, type ViewProps } from './common';
 import { Icon, type IconName } from './icons';
 
-/** Tu coach: nota del mes con consejos, colchón de emergencia y comparación con tu mes normal. */
+/**
+ * Tu coach: nota del mes con consejos, colchón de emergencia y comparación con tu mes normal.
+ * Desde la 3.33.0 sale plegado en una línea con la nota; al tocarlo se abre todo. Las tarjetas
+ * que aún no tienen datos (colchón, comparación) no se enseñan.
+ */
 export default function PersonalCoach({ data, month }: ViewProps & { month: string }) {
   const todayIso = today();
   const score = useMemo(
@@ -16,11 +20,29 @@ export default function PersonalCoach({ data, month }: ViewProps & { month: stri
   const cushion = useMemo(() => emergencyCushion(data.personal, month), [data.personal, month]);
   const comparison = useMemo(() => compareWithNormal(data.personal, month, todayIso), [data.personal, month, todayIso]);
 
+  const [open, setOpen] = useSticky('coach-abierto', false);
+
   if (data.personal.length === 0) return null;
+
+  if (!open) {
+    const summary = typeof score === 'string'
+      ? (score === 'too-early' ? `Tu nota sale a partir del día ${SCORE_FROM_DAY}` : 'Apunta tus ingresos y te pongo nota')
+      : `${score.score}/100 · ${LEVEL_TEXT[score.level]}`;
+    return (
+      <button className="card coach-line" onClick={() => setOpen(true)} aria-expanded={false}>
+        <span className="coach-badge"><Icon name="sparkles" size={18} /></span>
+        <span className="row-main">
+          <span className="row-title">Tu coach</span>
+          <span className="row-meta">{summary}{typeof score !== 'string' && score.tips.length > 0 ? ` · ${score.tips.length} ${score.tips.length === 1 ? 'consejo' : 'consejos'}` : ''}</span>
+        </span>
+        <Icon name="chevronDown" size={18} />
+      </button>
+    );
+  }
 
   return (
     <section className="section" aria-labelledby="personal-coach">
-      <SectionHeader id="personal-coach" title="Tu coach" />
+      <SectionHeader id="personal-coach" title="Tu coach" action={<button className="link-btn small" onClick={() => setOpen(false)}>Plegar</button>} />
       <ScoreCard score={score} />
       <CushionCard cushion={cushion} month={month} />
       <CompareCard comparison={comparison} />
@@ -140,14 +162,7 @@ function ScoreRing({ value, level }: { value: number; level: MonthScore['level']
 /* ───────────── Colchón de emergencia ───────────── */
 
 function CushionCard({ cushion, month }: { cushion: ReturnType<typeof emergencyCushion>; month: string }) {
-  if (cushion.months == null) {
-    return (
-      <div className="card coach-mini">
-        <p className="coach-mini-title"><Icon name="heart" size={16} /> Colchón de emergencia</p>
-        <p className="muted small">Cuando tengas un mes completo apuntado, calcularé cuántos meses aguantarías sin ingresos con lo que te va sobrando.</p>
-      </div>
-    );
-  }
+  if (cushion.months == null) return null;
   const months = cushion.months;
   const pct = Math.min(months / CUSHION_GOAL, 1) * 100;
   const tone = months >= CUSHION_GOAL ? 'goal' : months >= CUSHION_MIN ? 'ok' : 'low';
@@ -180,14 +195,7 @@ function CushionCard({ cushion, month }: { cushion: ReturnType<typeof emergencyC
 /* ───────────── Comparar con tu mes normal ───────────── */
 
 function CompareCard({ comparison: c }: { comparison: MonthComparison | null }) {
-  if (!c) {
-    return (
-      <div className="card coach-mini">
-        <p className="coach-mini-title"><Icon name="chart" size={16} /> Comparado con tu mes normal</p>
-        <p className="muted small">Con dos meses de movimientos apuntados podré decirte si gastas más o menos de lo normal.</p>
-      </div>
-    );
-  }
+  if (!c) return null;
   const less = c.diffCents < 0;
   const same = c.normalCents > 0 ? Math.abs(c.diffCents) / c.normalCents < 0.03 : c.diffCents === 0;
   const max = Math.max(c.currentCents, c.normalCents, c.lastYearCents ?? 0, 1);

@@ -3,21 +3,31 @@ import { formatDay, today } from '../lib/dates';
 import { dismissCandidate, dismissedCandidates, fixedCandidates, type FixedCandidate } from '../lib/fixedCandidates';
 import { formatEuros } from '../lib/money';
 import { errorMessage, supabase } from '../lib/supabase';
-import { CategoryIcon, toast, type ViewProps } from './common';
+import { CategoryIcon, Notice, toast, type ViewProps } from './common';
 import { Icon } from './icons';
 
 /**
  * "Parece que esto se repite cada mes": propone convertir en gasto fijo lo que ya apuntáis a
  * mano todos los meses (o viene así en el extracto), para que se apunte solo.
  */
-export default function FixedSuggestions({ data, me, reload }: ViewProps) {
+export default function FixedSuggestions({ data, me, reload, collapsed = false }: ViewProps & { collapsed?: boolean }) {
   const [hidden, setHidden] = useState(dismissedCandidates);
+  // En Inicio (desde la 3.33.0) sale plegado en una línea y se abre al tocar «Revisar».
+  const [open, setOpen] = useState(!collapsed);
   const [busy, setBusy] = useState<string | null>(null);
   const candidates = useMemo(
     () => fixedCandidates(data.expenses, data.recurring, today(), hidden, 3),
     [data.expenses, data.recurring, hidden],
   );
   if (candidates.length === 0) return null;
+  if (!open) {
+    const n = candidates.length;
+    return (
+      <Notice icon="sparkles" action={<button className="sm tinted" onClick={() => setOpen(true)}>Revisar</button>}>
+        {n === 1 ? `${candidates[0].note} parece un gasto fijo` : `${n} gastos parecen fijos`}
+      </Notice>
+    );
+  }
 
   const categoryName = (id: string) => data.categories.find((c) => c.id === id)?.name ?? 'Otros';
   const isMember = (id: string) => data.members.some((m) => m.user_id === id);

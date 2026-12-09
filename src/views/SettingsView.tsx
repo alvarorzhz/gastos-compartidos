@@ -14,13 +14,15 @@ import ApplePaySettings from './ApplePaySettings';
 import { AppErrors, Backups, ChangeHistory } from './DataSafety';
 import { VersionCard } from './WhatsNew';
 import { MonthReportPicker } from './ReportButton';
+import { FEATURES, setFeature, useFeatures } from '../lib/features';
 
-type SettingsPage = 'vosotros' | 'avisos' | 'datos' | 'cuenta';
+type SettingsPage = 'vosotros' | 'avisos' | 'usais' | 'datos' | 'cuenta';
 
 /** Portada de Ajustes: cuatro apartados que abren cada uno su página, para no tener todo en una lista larguísima. */
 const PAGES: { id: SettingsPage; title: string; meta: string; icon: IconName }[] = [
   { id: 'vosotros', title: 'Vosotros', meta: 'Nombres, tu perfil, tu pareja y categorías', icon: 'users' },
   { id: 'avisos', title: 'Avisos y automático', meta: 'Avisos en el móvil, Apple Pay y lo que la app hace sola', icon: 'bell' },
+  { id: 'usais', title: 'Lo que usáis', meta: 'Apaga lo que no uses para tener la app más limpia', icon: 'sparkles' },
   { id: 'datos', title: 'Tus datos', meta: 'Exportar, copias, historial de cambios y errores', icon: 'download' },
   { id: 'cuenta', title: 'Cuenta', meta: 'Contraseña, instalar en el móvil, cerrar sesión y borrar', icon: 'user' },
 ];
@@ -49,6 +51,7 @@ export default function SettingsView(props: ViewProps & { email: string }) {
             <AutomationStatus />
           </>
         )}
+        {page === 'usais' && <FeaturesPage />}
         {page === 'datos' && <DataPage {...props} />}
         {page === 'cuenta' && <AccountPage {...props} />}
       </>
@@ -138,6 +141,27 @@ function UsPage(props: ViewProps & { email: string }) {
 
       <Categories {...props} />
     </>
+  );
+}
+
+/** «Lo que usáis»: apagar funciones en este móvil. Solo se esconden; no se borra nada. */
+function FeaturesPage() {
+  const has = useFeatures();
+  return (
+    <section className="settings-group" aria-labelledby="set-features">
+      <h2 id="set-features">En este móvil</h2>
+      <ul className="list">
+        {FEATURES.map((f) => (
+          <li key={f.id}>
+            <label className="row-item feature-row">
+              <span className="row-main"><span className="row-title">{f.title}</span><span className="row-meta">{f.meta}</span></span>
+              <input type="checkbox" role="switch" checked={has(f.id)} onChange={(e) => setFeature(f.id, e.target.checked)} aria-label={f.title} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="note">Lo que apagues solo desaparece de la app en este móvil: no se borra nada y tu pareja lo sigue viendo si lo tiene encendido. Vuelve a encenderlo cuando quieras.</p>
+    </section>
   );
 }
 

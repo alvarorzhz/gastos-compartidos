@@ -1,36 +1,11 @@
 import { useState } from 'react';
-import { addMonths, formatMonth, monthOf, today } from '../lib/dates';
+import { formatMonth } from '../lib/dates';
 import { formatEuros } from '../lib/money';
 import { monthClose } from '../lib/monthClose';
 import { nameOf, partnerOf } from '../lib/people';
 import { Avatar, CategoryIcon, Notice, SectionHeader, Sheet, type ViewProps } from './common';
 import { Icon } from './icons';
 import ReportButton from './ReportButton';
-
-const SEEN_KEY = 'gastos.cierreVisto';
-
-function readSeen(): string | null {
-  try {
-    return localStorage.getItem(SEEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** ¿Hay que enseñar el cierre del mes pasado al entrar? Solo una vez por mes y si hubo gastos. */
-export function pendingClose(props: ViewProps): string | null {
-  const previous = addMonths(monthOf(today()), -1);
-  if (readSeen() === previous) return null;
-  return props.data.expenses.some((e) => monthOf(e.spent_on) === previous) ? previous : null;
-}
-
-export function markCloseSeen(month: string) {
-  try {
-    localStorage.setItem(SEEN_KEY, month);
-  } catch {
-    // Sin almacenamiento: volverá a salir la próxima vez, no pasa nada.
-  }
-}
 
 /** Resumen de un mes: gasto frente a presupuesto, categorías, quién pagó y saldo pendiente. */
 export function MonthCloseSheet({ data, me, month, onClose }: ViewProps & { month: string; onClose: () => void }) {

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { suggestBudgets, type BudgetSuggestion } from '../lib/budgetSuggest';
 import { formatEuros } from '../lib/money';
 import { errorMessage, supabase } from '../lib/supabase';
-import { CategoryIcon, toast, type ViewProps } from './common';
+import { CategoryIcon, Notice, toast, type ViewProps } from './common';
 import { Icon } from './icons';
 
 const SEEN_KEY = 'gastos.limitesPropuestos';
@@ -25,14 +25,23 @@ function reasonText(s: BudgetSuggestion): string {
  * «Límites a vuestra medida»: propone límites según lo que gastáis de verdad los últimos
  * 3 meses. Se aceptan uno a uno o todos a la vez, y «Ahora no» lo esconde hasta el mes siguiente.
  */
-export default function BudgetSuggestions({ data, reload, month }: ViewProps & { month: string }) {
+export default function BudgetSuggestions({ data, reload, month, collapsed = false }: ViewProps & { month: string; collapsed?: boolean }) {
   const [hiddenMonth, setHiddenMonth] = useState(dismissedMonth);
+  // Desde la 3.33.0 sale plegado en una línea y se abre al tocar «Ver».
+  const [open, setOpen] = useState(!collapsed);
   const [busy, setBusy] = useState<string | null>(null);
   const suggestions = useMemo(
     () => suggestBudgets(month, data.categories, data.expenses, data.budgets).slice(0, 5),
     [month, data.categories, data.expenses, data.budgets],
   );
   if (suggestions.length === 0 || hiddenMonth === month) return null;
+  if (!open) {
+    return (
+      <Notice icon="sparkles" action={<button className="sm tinted" onClick={() => setOpen(true)}>Ver</button>}>
+        {suggestions.length === 1 ? 'Hay un límite a vuestra medida' : `Hay ${suggestions.length} límites a vuestra medida`}, según lo que gastáis de verdad
+      </Notice>
+    );
+  }
 
   function later() {
     try {

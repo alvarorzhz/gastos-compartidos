@@ -18,6 +18,19 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.33.0',
+    date: '2026-12-09',
+    changes: [
+      { kind: 'mejora', text: 'Inicio más ligero: lo del mes, los avisos, el saldo, la hucha y los últimos movimientos. Quién paga y el calendario siguen en Gastos; la previsión, la racha, los retos y en qué se os va, en Presupuesto.' },
+      { kind: 'mejora', text: 'Los avisos van en una línea: «3 gastos parecen fijos · Revisar» o «2 categorías al límite · Ver», y se abren al tocarlos.' },
+      { kind: 'mejora', text: 'Al abrir la app ya no salta nada: la historia del mes queda en su tarjeta de Inicio y los avisos de presupuesto están en Inicio.' },
+      { kind: 'mejora', text: 'Barra de abajo con 4 secciones y el +. Personal y Ajustes se abren tocando tu foto, arriba.' },
+      { kind: 'mejora', text: 'Presupuesto más limpio: los resúmenes (historia, resumen del mes y del año, PDF y evolución) van juntos en «Resúmenes», y los límites propuestos salen en una línea.' },
+      { kind: 'mejora', text: 'En Personal, el coach sale plegado con tu nota y se abre al tocarlo. Ya no enseña tarjetas vacías.' },
+      { kind: 'nuevo', text: 'Ajustes → Lo que usáis: apaga en tu móvil los retos, los deseos, el mapa, las historias o el coach si no los usas. No se borra nada y se vuelven a encender cuando quieras.' },
+    ],
+  },
+  {
     version: '3.32.0',
     date: '2026-12-03',
     changes: [
