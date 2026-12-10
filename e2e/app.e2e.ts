@@ -741,3 +741,17 @@ test('Inicio: lo que parece un gasto fijo sale en una línea y se abre al tocarl
   await expect(page.getByRole('heading', { name: 'Esto parece un gasto fijo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hacer fijo' })).toBeVisible();
 });
+
+test('nuevo gasto: se puede marcar como extraordinario y sale en la lista', async ({ page }) => {
+  const fake = await openApp(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await tabs(page).getByRole('button', { name: 'Añadir gasto' }).click();
+  await page.getByLabel('Importe').fill('1200');
+  await page.getByLabel(/Concepto/).fill('Mudanza');
+  await page.getByRole('button', { name: /Reparto y más/ }).click();
+  await page.getByLabel('Gasto extraordinario').check();
+  await expect(page.getByText(/no en medias, previsiones ni límites propuestos/)).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await expect.poll(() => fake.tables.expenses.find((e) => e.note === 'Mudanza')?.extraordinary).toBe(true);
+  await expect(page.getByText('Extraordinario').first()).toBeVisible();
+});

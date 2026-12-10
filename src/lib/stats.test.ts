@@ -37,3 +37,13 @@ describe('breakdown', () => {
     expect(breakdown(expenses, '', (e) => e.paid_by).map((s) => s.id)).toEqual(['a', 'b']);
   });
 });
+
+describe('extraordinarios en los totales', () => {
+  it('cuentan en el gasto del mes pero no en la media', () => {
+    const list = [exp('super', '2026-09-03', 10000), exp('super', '2026-10-03', 10000), { ...exp('casa', '2026-10-20', 90000), extraordinary: true }];
+    const t = monthlyTotals(list, [], '2026-10-01', 2);
+    expect(t.map((x) => x.spentCents)).toEqual([10000, 100000]);
+    expect(t.map((x) => x.ordinaryCents)).toEqual([10000, 10000]);
+    expect(averageOfActive(t)).toBe(10000);
+  });
+});

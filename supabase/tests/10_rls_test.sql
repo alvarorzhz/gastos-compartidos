@@ -73,6 +73,11 @@ select pg_temp.check((select lat from expenses) = 40.4168, 'sitio del gasto guar
 select pg_temp.expect_error($$ update expenses set lat = 95, lng = 0 $$);
 select pg_temp.expect_error($$ update expenses set lat = 40, lng = null $$);
 update expenses set lat = null, lng = null;
+-- Gasto extraordinario (0021): por defecto no lo es y se puede marcar.
+select pg_temp.check((select not extraordinary from expenses), 'un gasto nuevo no es extraordinario');
+update expenses set extraordinary = true;
+select pg_temp.check((select extraordinary from expenses), 'gasto marcado como extraordinario');
+update expenses set extraordinary = false;
 
 -- B lo corrige.
 select pg_temp.login('00000000-0000-0000-0000-00000000000b', 'b@example.com');
@@ -154,6 +159,8 @@ insert into personal_entries (kind, amount_cents, category, note) values ('incom
 insert into personal_entries (kind, amount_cents, category) values ('expense', 4999, 'Ropa');
 select pg_temp.check((select count(*) from personal_entries) = 2, 'A ve sus movimientos personales');
 select pg_temp.check((select bool_and(user_id = auth.uid()) from personal_entries), 'se guardan a nombre de quien los apunta');
+update personal_entries set extraordinary = true where category = 'Ropa';
+select pg_temp.check((select count(*) from personal_entries where extraordinary) = 1, 'movimiento personal extraordinario');
 select pg_temp.expect_error($$ insert into personal_entries (user_id, kind, amount_cents, category) values ('00000000-0000-0000-0000-00000000000b', 'expense', 100, 'Ocio') $$);
 select pg_temp.expect_error($$ insert into personal_entries (kind, amount_cents, category) values ('transfer', 100, 'Ocio') $$);
 select pg_temp.login('00000000-0000-0000-0000-00000000000b', 'b@example.com');
@@ -439,7 +446,7 @@ select pg_temp.check((select count(*) from backups where household_id = :'rhid' 
   and taken_at < now() - interval '14 days') between 5 and 6, 'los lunes viejos se quedan');
 select pg_temp.check((select min(taken_at) from backups where household_id = :'rhid') > now() - interval '57 days', 'lo de hace más de 8 semanas se borra');
 select pg_temp.check((select data ? 'challenges' and data ? 'expense_changes' and data ? 'wishes' and data ? 'wish_votes' from backups where household_id = :'rhid' order by taken_at desc limit 1), 'la copia lleva retos, historial y deseos');
-select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 20, 'migraciones registradas');
+select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 21, 'migraciones registradas');
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-00000000000a', 'a@example.com');
 

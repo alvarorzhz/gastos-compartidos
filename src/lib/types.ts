@@ -67,6 +67,8 @@ export interface Expense {
   /** Dónde estabais al apuntarlo (0019), redondeado a unos 10 m. Sin la migración no llega. */
   lat?: number | null;
   lng?: number | null;
+  /** Extraordinario (0021): cuenta en el total y el saldo, pero no en medias, previsiones ni límites propuestos. */
+  extraordinary?: boolean;
 }
 
 /** Viaje o evento: agrupa gastos comunes para ver su total aparte. */
@@ -132,6 +134,8 @@ export interface PersonalEntry {
   /** Fijo personal que lo apuntó, si lo hay. */
   recurring_id: string | null;
   created_at: string;
+  /** Extraordinario (0021): cuenta en el total, pero no en medias, tendencias ni el coach. */
+  extraordinary?: boolean;
 }
 
 /** Límite al mes de una categoría personal. Vale para todos los meses hasta que se cambie. */

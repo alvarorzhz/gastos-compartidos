@@ -35,20 +35,21 @@ interface MonthTotals {
   any: boolean;
 }
 
-/** Totales de un mes; con `upToDay`, solo hasta ese día del mes. */
-function totals(entries: PersonalEntry[], month: string, upToDay = 31): MonthTotals {
+/** Totales de un mes; con `upToDay`, solo hasta ese día del mes. Con `usual`, sin los extraordinarios. */
+function totals(entries: PersonalEntry[], month: string, upToDay = 31, usual = false): MonthTotals {
   const t: MonthTotals = { incomeCents: 0, expenseCents: 0, variableCents: 0, byCategory: new Map(), variableByCategory: new Map(), any: false };
   for (const e of entries) {
     if (monthOf(e.entry_on) !== month) continue;
     t.any = true;
-    if (day(e.entry_on) > upToDay) continue;
+    if (day(e.entry_on) > upToDay || (usual && e.extraordinary)) continue;
     if (e.kind === 'income') {
       t.incomeCents += e.amount_cents;
       continue;
     }
     t.expenseCents += e.amount_cents;
     t.byCategory.set(e.category, (t.byCategory.get(e.category) ?? 0) + e.amount_cents);
-    if (!e.recurring_id) {
+    // Lo extraordinario no marca el ritmo del mes (no se estira hasta fin de mes).
+    if (!e.recurring_id && !e.extraordinary) {
       t.variableCents += e.amount_cents;
       t.variableByCategory.set(e.category, (t.variableByCategory.get(e.category) ?? 0) + e.amount_cents);
     }
@@ -85,7 +86,7 @@ export function emergencyCushion(entries: PersonalEntry[], month: string): Cushi
     savedCents += e.kind === 'income' ? e.amount_cents : -e.amount_cents;
   }
   const recent = months
-    .map((m) => totals(entries, m).expenseCents)
+    .map((m) => totals(entries, m, 31, true).expenseCents)
     .filter((c) => c > 0)
     .slice(-3);
   const monthlyCents = recent.length ? Math.round(recent.reduce((s, c) => s + c, 0) / recent.length) : 0;
@@ -138,13 +139,13 @@ export function compareWithNormal(entries: PersonalEntry[], month: string, today
   const cut = upToDay ?? 31;
   const previous: MonthTotals[] = [];
   for (let i = 1; i <= 24 && previous.length < NORMAL_MONTHS; i++) {
-    const t = totals(entries, addMonths(month, -i), cut);
+    const t = totals(entries, addMonths(month, -i), cut, true);
     if (t.any) previous.push(t);
   }
   if (previous.length < 2) return null;
-  const current = totals(entries, month, cut);
+  const current = totals(entries, month, cut, true);
   const normalCents = Math.round(previous.reduce((s, t) => s + t.expenseCents, 0) / previous.length);
-  const lastYear = totals(entries, addMonths(month, -12), cut);
+  const lastYear = totals(entries, addMonths(month, -12), cut, true);
 
   const names = new Set([...current.byCategory.keys(), ...previous.flatMap((t) => [...t.byCategory.keys()])]);
   const categories = [...names]

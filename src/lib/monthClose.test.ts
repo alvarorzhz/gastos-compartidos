@@ -21,7 +21,7 @@ describe('monthClose', () => {
     const c = monthClose(data, 'a', '2026-09-01');
     expect(c.spentCents).toBe(38000);
     expect(c.previousSpentCents).toBe(25000);
-    expect(c.categories[0]).toEqual({ categoryId: 'super', name: 'super', cents: 30000, previousCents: 25000 });
+    expect(c.categories[0]).toEqual({ categoryId: 'super', name: 'super', cents: 30000, comparableCents: 30000, previousCents: 25000 });
     expect(c.overBudget).toEqual([{ name: 'ocio', overCents: 3000 }]);
     expect(c.paidBy).toEqual([{ userId: 'a', cents: 30000 }, { userId: 'b', cents: 8000 }]);
     // a pagó 300 + 250 (la mitad es de b) y b pagó 80 (la mitad es de a): b debe 275 − 40 = 235 €
@@ -37,5 +37,23 @@ describe('goalProgress', () => {
     expect(p.savedCents).toBe(45000);
     expect(p.ratio).toBe(0.45);
     expect(p.byUser.get('a')).toBe(25000);
+  });
+});
+
+describe('monthClose con extraordinarios', () => {
+  it('no los usa para comparar con el mes anterior', () => {
+    const mudanza = { ...exp('super', '2026-08-20', 90000), extraordinary: true };
+    const sofa = { ...exp('super', '2026-09-20', 40000), extraordinary: true };
+    const data = {
+      categories: [cat('super')],
+      expenses: [exp('super', '2026-09-03', 30000), sofa, exp('super', '2026-08-03', 25000), mudanza],
+      budgets: [],
+      settlements: [],
+    } as unknown as HouseholdData;
+    const c = monthClose(data, 'a', '2026-09-01');
+    expect(c.spentCents).toBe(70000);
+    expect(c.extraordinaryCents).toBe(40000);
+    expect(c.previousSpentCents).toBe(25000);
+    expect(c.categories[0]).toMatchObject({ cents: 70000, comparableCents: 30000, previousCents: 25000 });
   });
 });

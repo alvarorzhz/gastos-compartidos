@@ -43,7 +43,7 @@ export function budgetAlerts(rows: BudgetRow[]): BudgetRow[] {
 export function suggestedLimit(entries: PersonalEntry[], category: string, month: string): number | null {
   const months = [1, 2, 3].map((i) => addMonths(month, -i));
   const sums = months.map((m) =>
-    entries.filter((e) => e.kind === 'expense' && e.category === category && monthOf(e.entry_on) === m).reduce((s, e) => s + e.amount_cents, 0),
+    entries.filter((e) => e.kind === 'expense' && !e.extraordinary && e.category === category && monthOf(e.entry_on) === m).reduce((s, e) => s + e.amount_cents, 0),
   );
   const active = sums.filter((x) => x > 0);
   if (active.length === 0) return null;
@@ -55,19 +55,25 @@ export interface MonthFlow {
   month: string; // YYYY-MM-01
   incomeCents: number;
   expenseCents: number;
+  /** Lo mismo sin los extraordinarios (lo que vale para la tendencia). */
+  ordinaryIncomeCents: number;
+  ordinaryExpenseCents: number;
 }
 
 /** Ingresos y gastos de los últimos `count` meses hasta `lastMonth` (solo de una categoría de gasto, si se pide). */
 export function monthlyFlows(entries: PersonalEntry[], lastMonth: string, count: number, category = ''): MonthFlow[] {
   const months = Array.from({ length: count }, (_, i) => addMonths(lastMonth, i - count + 1));
-  const by = new Map(months.map((m) => [m, { month: m, incomeCents: 0, expenseCents: 0 }]));
+  const by = new Map(months.map((m) => [m, { month: m, incomeCents: 0, expenseCents: 0, ordinaryIncomeCents: 0, ordinaryExpenseCents: 0 }]));
   for (const e of entries) {
     const row = by.get(monthOf(e.entry_on));
     if (!row) continue;
     if (e.kind === 'income') {
-      if (!category) row.incomeCents += e.amount_cents;
+      if (category) continue;
+      row.incomeCents += e.amount_cents;
+      if (!e.extraordinary) row.ordinaryIncomeCents += e.amount_cents;
     } else if (!category || e.category === category) {
       row.expenseCents += e.amount_cents;
+      if (!e.extraordinary) row.ordinaryExpenseCents += e.amount_cents;
     }
   }
   return months.map((m) => by.get(m)!);

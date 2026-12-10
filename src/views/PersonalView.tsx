@@ -109,6 +109,7 @@ export default function PersonalView(props: ViewProps) {
                         <span className="row-title">{e.note || e.category}</span>
                         <span className="row-meta">
                           {e.recurring_id && <><Icon name="repeat" size={14} label="Fijo" />{' '}</>}
+                          {e.extraordinary && <><span className="tag">Extraordinario</span>{' '}</>}
                           {e.kind === 'income' ? 'Ingreso' : 'Gasto'}{e.note ? ` · ${e.category}` : ''}
                         </span>
                       </span>

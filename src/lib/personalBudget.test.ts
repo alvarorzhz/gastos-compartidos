@@ -36,8 +36,8 @@ describe('monthlyFlows', () => {
   it('suma ingresos y gastos de cada mes, o solo una categoría', () => {
     const list = [e('income', 200000, '2026-09-28', 'Nómina'), e('expense', 5000, '2026-09-02'), e('expense', 3000, '2026-10-02', 'Ocio')];
     expect(monthlyFlows(list, '2026-10-01', 2)).toEqual([
-      { month: '2026-09-01', incomeCents: 200000, expenseCents: 5000 },
-      { month: '2026-10-01', incomeCents: 0, expenseCents: 3000 },
+      { month: '2026-09-01', incomeCents: 200000, expenseCents: 5000, ordinaryIncomeCents: 200000, ordinaryExpenseCents: 5000 },
+      { month: '2026-10-01', incomeCents: 0, expenseCents: 3000, ordinaryIncomeCents: 0, ordinaryExpenseCents: 3000 },
     ]);
     expect(monthlyFlows(list, '2026-10-01', 2, 'Ocio').map((f) => [f.incomeCents, f.expenseCents])).toEqual([[0, 0], [0, 3000]]);
   });
@@ -68,5 +68,20 @@ describe('trend', () => {
 
   it('sin tres meses con datos no inventa nada', () => {
     expect(trend([0, 0, 0, 5000, 6000])).toBeNull();
+  });
+});
+
+describe('extraordinarios personales', () => {
+  it('no cuentan para el límite propuesto ni para la tendencia', () => {
+    const list = [
+      e('expense', 10000, '2026-08-10'),
+      e('expense', 10000, '2026-09-10'),
+      { ...e('expense', 80000, '2026-09-20'), extraordinary: true },
+      e('expense', 10000, '2026-10-10'),
+    ];
+    expect(suggestedLimit(list, 'Supermercado', '2026-11-01')).toBe(10000);
+    const flows = monthlyFlows(list, '2026-10-01', 3);
+    expect(flows.map((f) => f.expenseCents)).toEqual([10000, 90000, 10000]);
+    expect(flows.map((f) => f.ordinaryExpenseCents)).toEqual([10000, 10000, 10000]);
   });
 });

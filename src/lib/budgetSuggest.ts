@@ -1,5 +1,6 @@
 import { addMonths, monthOf } from './dates';
 import { effectiveBudgets } from './budget';
+import { ordinary } from './extraordinary';
 import type { Budget, Category, Expense } from './types';
 
 /*
@@ -48,7 +49,8 @@ export function suggestBudgets(month: string, categories: Category[], expenses: 
   if (first == null || monthOf(first) > months[0]) return [];
 
   const spent = new Map<string, number[]>();
-  for (const e of expenses) {
+  // Los extraordinarios (una mudanza, un viaje grande) no dicen lo que soléis gastar.
+  for (const e of ordinary(expenses)) {
     const idx = months.indexOf(monthOf(e.spent_on));
     if (idx < 0) continue;
     const row = spent.get(e.category_id) ?? Array<number>(MONTHS).fill(0);

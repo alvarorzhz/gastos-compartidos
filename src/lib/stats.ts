@@ -8,6 +8,8 @@ export interface MonthTotal {
   budgetCents: number | null;
   /** Lo gastado en categorías con presupuesto (lo que se compara con él). */
   budgetedSpentCents: number;
+  /** Lo gastado sin los extraordinarios (lo que vale para medias y comparaciones). */
+  ordinaryCents: number;
 }
 
 /** Gasto (y presupuesto vigente, si hay) de los últimos `count` meses hasta `lastMonth`, del más antiguo al más reciente. */
@@ -22,11 +24,13 @@ export function monthlyTotals(
 ): MonthTotal[] {
   const months = Array.from({ length: count }, (_, i) => addMonths(lastMonth, i - count + 1));
   const spent = new Map<string, number>();
+  const ordinarySpent = new Map<string, number>();
   const byCategory = new Map<string, number>(); // "mes|categoría"
   for (const e of expenses) {
     if (categoryId && e.category_id !== categoryId) continue;
     const m = monthOf(e.spent_on);
     spent.set(m, (spent.get(m) ?? 0) + e.amount_cents);
+    if (!e.extraordinary) ordinarySpent.set(m, (ordinarySpent.get(m) ?? 0) + e.amount_cents);
     const k = m + '|' + e.category_id;
     byCategory.set(k, (byCategory.get(k) ?? 0) + e.amount_cents);
   }
@@ -38,7 +42,7 @@ export function monthlyTotals(
       budget = (budget ?? 0) + cents;
       budgetedSpentCents += byCategory.get(month + '|' + id) ?? 0;
     }
-    return { month, spentCents: spent.get(month) ?? 0, budgetCents: budget, budgetedSpentCents };
+    return { month, spentCents: spent.get(month) ?? 0, budgetCents: budget, budgetedSpentCents, ordinaryCents: ordinarySpent.get(month) ?? 0 };
   });
 }
 
@@ -63,8 +67,8 @@ export function breakdown(expenses: Expense[], month: string, key: (e: Expense) 
     .sort((a, b) => b.cents - a.cents);
 }
 
-/** Media mensual de los meses con algún gasto (para no hundir la media con meses vacíos al empezar). */
+/** Media mensual de los meses con algún gasto (para no hundir la media con meses vacíos al empezar), sin los extraordinarios. */
 export function averageOfActive(totals: MonthTotal[]): number {
-  const active = totals.filter((t) => t.spentCents > 0);
-  return active.length ? active.reduce((s, t) => s + t.spentCents, 0) / active.length : 0;
+  const active = totals.filter((t) => t.ordinaryCents > 0);
+  return active.length ? active.reduce((s, t) => s + t.ordinaryCents, 0) / active.length : 0;
 }

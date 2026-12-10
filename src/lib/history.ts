@@ -62,6 +62,7 @@ function diffLines(
   }
   if ((before.owed_cents ?? null) !== (after.owed_cents ?? null)) lines.push('Cambió el reparto');
   if ((before.event_id ?? null) !== (after.event_id ?? null)) lines.push(after.event_id ? 'Lo pasó a un viaje' : 'Lo sacó del viaje');
+  if ((before.extraordinary ?? false) !== (after.extraordinary ?? false)) lines.push(after.extraordinary ? 'Lo marcó como extraordinario' : 'Ya no es extraordinario');
   return lines;
 }
 

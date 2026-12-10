@@ -322,7 +322,7 @@ export function ForecastLine({ forecast, budget, budgetedShare }: { forecast: Fo
             Día a día: <strong>{formatEuros(f.variableCents)}</strong> en {f.variableCount} {f.variableCount === 1 ? 'gasto' : 'gastos'} durante {f.day} días, unos {formatEuros(perDay)} al día.
             {' '}Por {f.daysInMonth} días salen unos <strong>{formatEuros(perDay * f.daysInMonth)}</strong>.
           </li>
-          {f.knownCents > 0 && <li>Fijos ya apuntados y gastos con fecha más adelante: <strong>{formatEuros(f.knownCents)}</strong>. Cuentan tal cual, sin estirarlos.</li>}
+          {f.knownCents > 0 && <li>Fijos ya apuntados{f.extraordinaryCents > 0 ? ', extraordinarios' : ''} y gastos con fecha más adelante: <strong>{formatEuros(f.knownCents)}</strong>. Cuentan tal cual, sin estirarlos.</li>}
           {shownFixed.length > 0 && (
             <li>
               Fijos que faltan: {shownFixed.map((x, i) => (

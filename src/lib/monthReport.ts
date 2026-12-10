@@ -1,6 +1,7 @@
 import { balanceFor, owedOf, roundBalance } from './balance';
 import { monthlySummary, totals } from './budget';
 import { addDays, addMonths, monthOf } from './dates';
+import { extraordinaryCents, ordinary } from './extraordinary';
 import { monthlyTotals } from './stats';
 import type { HouseholdData } from './useHousehold';
 
@@ -18,6 +19,8 @@ export interface ReportCategory {
   /** Parte del gasto del mes (0..1). */
   share: number;
   budgetCents: number | null;
+  /** Lo de la categoría sin los extraordinarios: es lo que se compara con otros meses. */
+  comparableCents: number;
   previousCents: number;
   /** Media de los meses anteriores con gasto en la gráfica (0 si no hay). */
   averageCents: number;
@@ -42,6 +45,9 @@ export interface MonthReport {
   budgetCents: number;
   budgetedSpentCents: number;
   fixedCents: number;
+  /** Gastos extraordinarios del mes: cuentan en el total, pero no en las comparaciones. */
+  extraordinaryCents: number;
+  /** Del mes anterior (como las demás comparaciones, sin sus extraordinarios). */
   previousSpentCents: number;
   /** Lo del mes anterior hasta el mismo día del mes (para comparar un mes a medias). */
   previousToDateCents: number;
@@ -68,23 +74,29 @@ export function monthReport(data: HouseholdData, month: string, todayIso: string
   const rows = monthlySummary(month, data.categories, data.expenses, data.budgets);
   const sum = totals(rows);
   const archived = new Set(data.categories.filter((c) => c.archived).map((c) => c.id));
-  const history = monthlyTotals(data.expenses, data.budgets, month, REPORT_HISTORY, '', archived).map((t) => ({
+  const totalsHistory = monthlyTotals(data.expenses, data.budgets, month, REPORT_HISTORY, '', archived);
+  const history = totalsHistory.map((t) => ({
     month: t.month,
     spentCents: t.spentCents,
     budgetCents: t.budgetCents,
   }));
-  const before = history.slice(0, -1).filter((h) => h.spentCents > 0);
-  const averageCents = before.length ? Math.round(before.reduce((s, h) => s + h.spentCents, 0) / before.length) : 0;
+  // Las comparaciones (mes anterior, medias) se hacen sin los gastos extraordinarios, en los dos lados.
+  const usual = ordinary(data.expenses);
+  const ordinaryOf = new Map(totalsHistory.map((t) => [t.month, t.ordinaryCents]));
+  const before = history.slice(0, -1).filter((h) => (ordinaryOf.get(h.month) ?? 0) > 0);
+  const averageCents = before.length ? Math.round(before.reduce((s, h) => s + (ordinaryOf.get(h.month) ?? 0), 0) / before.length) : 0;
 
   // Media por categoría en los mismos meses anteriores con gasto.
   const pastMonths = new Set(before.map((h) => h.month));
   const pastByCat = new Map<string, number>();
-  for (const e of data.expenses) {
+  for (const e of usual) {
     if (!pastMonths.has(monthOf(e.spent_on))) continue;
     pastByCat.set(e.category_id, (pastByCat.get(e.category_id) ?? 0) + e.amount_cents);
   }
   const previous = addMonths(month, -1);
-  const prevByCat = new Map(monthlySummary(previous, data.categories, data.expenses, data.budgets).map((r) => [r.category.id, r.spentCents]));
+  const prevByCat = new Map(monthlySummary(previous, data.categories, usual, data.budgets).map((r) => [r.category.id, r.spentCents]));
+  const extraByCat = new Map<string, number>();
+  for (const e of expenses) if (e.extraordinary) extraByCat.set(e.category_id, (extraByCat.get(e.category_id) ?? 0) + e.amount_cents);
 
   const categories = rows
     .filter((r) => r.spentCents > 0)
@@ -93,6 +105,7 @@ export function monthReport(data: HouseholdData, month: string, todayIso: string
       cents: r.spentCents,
       share: sum.spentCents ? r.spentCents / sum.spentCents : 0,
       budgetCents: r.budgetCents,
+      comparableCents: r.spentCents - (extraByCat.get(r.category.id) ?? 0),
       previousCents: prevByCat.get(r.category.id) ?? 0,
       averageCents: before.length ? Math.round((pastByCat.get(r.category.id) ?? 0) / before.length) : 0,
     }));
@@ -142,8 +155,9 @@ export function monthReport(data: HouseholdData, month: string, todayIso: string
     budgetCents: sum.budgetCents,
     budgetedSpentCents: sum.budgetedSpentCents,
     fixedCents: expenses.reduce((s, e) => (e.recurring_id ? s + e.amount_cents : s), 0),
-    previousSpentCents: history[history.length - 2]?.spentCents ?? 0,
-    previousToDateCents: data.expenses.reduce(
+    extraordinaryCents: extraordinaryCents(expenses),
+    previousSpentCents: totalsHistory[totalsHistory.length - 2]?.ordinaryCents ?? 0,
+    previousToDateCents: usual.reduce(
       (s, e) => (monthOf(e.spent_on) === previous && Number(e.spent_on.slice(8)) <= Number(cutoff.slice(8)) ? s + e.amount_cents : s),
       0,
     ),

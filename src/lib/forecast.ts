@@ -19,8 +19,10 @@ export interface Forecast {
   /** Gastos del día a día hasta hoy (lo único que se extrapola) y cuántos son. */
   variableCents: number;
   variableCount: number;
-  /** Gastos fijos ya apuntados y gastos con fecha futura: cuentan tal cual. */
+  /** Gastos fijos ya apuntados, extraordinarios y gastos con fecha futura: cuentan tal cual. */
   knownCents: number;
+  /** De lo anterior, lo que son gastos extraordinarios (no marcan el ritmo). */
+  extraordinaryCents: number;
   /** Los fijos que faltan, con su nombre y día. */
   pendingFixed: { note: string; cents: number; date: string }[];
   /** El gasto variable más grande si pesa mucho en el ritmo (más de un tercio). */
@@ -45,13 +47,17 @@ export function monthForecast(todayIso: string, expenses: Expense[], recurring: 
   const daysInMonth = new Date(y, m, 0).getDate();
   const monthEnd = `${month.slice(0, 8)}${String(daysInMonth).padStart(2, '0')}`;
 
-  let known = 0; // gastos fijos y gastos con fecha futura: no se extrapolan
+  let known = 0; // gastos fijos, extraordinarios y con fecha futura: no se extrapolan
+  let extraordinary = 0;
   let variableToDate = 0;
   let variableCount = 0;
   let biggest: Expense | null = null;
   for (const e of expenses) {
     if (monthOf(e.spent_on) !== month) continue;
-    if (e.recurring_id || e.spent_on > todayIso) known += e.amount_cents;
+    if (e.extraordinary) {
+      known += e.amount_cents;
+      extraordinary += e.amount_cents;
+    } else if (e.recurring_id || e.spent_on > todayIso) known += e.amount_cents;
     else {
       variableToDate += e.amount_cents;
       variableCount++;
@@ -79,5 +85,5 @@ export function monthForecast(todayIso: string, expenses: Expense[], recurring: 
   const reliability: Reliability = day < 10 || variableCount < MIN_VARIABLE ? 'low' : caveats.length > 0 || day < 20 ? 'medium' : 'good';
 
   const cents = known + pendingFixedCents + (variableToDate / day) * daysInMonth;
-  return { cents, pendingFixedCents, day, daysInMonth, variableCents: variableToDate, variableCount, knownCents: known, pendingFixed, bigOne, reliability, caveats };
+  return { cents, pendingFixedCents, day, daysInMonth, variableCents: variableToDate, variableCount, knownCents: known, extraordinaryCents: extraordinary, pendingFixed, bigOne, reliability, caveats };
 }
