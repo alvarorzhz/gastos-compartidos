@@ -138,3 +138,18 @@ describe('formatMonths', () => {
     expect(formatMonths(0)).toBe('0 meses');
   });
 });
+
+describe('coach con extraordinarios', () => {
+  it('no los usa para «lo normal» ni para el colchón', () => {
+    const list = [
+      ...month('2026-08', 50000),
+      ...month('2026-09', 50000),
+      { ...e('expense', 300000, '2026-09-15', 'Casa'), extraordinary: true },
+      ...month('2026-10', 50000),
+    ];
+    const c = compareWithNormal(list, '2026-10-01', '2026-11-05')!;
+    expect(c.normalCents).toBe(50000);
+    expect(c.diffCents).toBe(0);
+    expect(emergencyCushion(list, '2026-11-01').monthlyCents).toBe(50000);
+  });
+});

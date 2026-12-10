@@ -174,8 +174,9 @@ export function PersonalTrends({ data }: ViewProps) {
   const thisMonth = monthOf(today());
   const flows = monthlyFlows(data.personal, thisMonth, PAST + 1, category);
   const complete = flows.slice(0, -1);
-  const income = category ? null : trend(complete.map((f) => f.incomeCents), AHEAD);
-  const expense = trend(complete.map((f) => f.expenseCents), AHEAD);
+  // La tendencia sale sin los extraordinarios: una mudanza no es «ir subiendo».
+  const income = category ? null : trend(complete.map((f) => f.ordinaryIncomeCents), AHEAD);
+  const expense = trend(complete.map((f) => f.ordinaryExpenseCents), AHEAD);
   const limit = category ? data.personalBudgets.find((b) => b.category === category)?.amount_cents ?? null : null;
   const categories = [...new Set(data.personal.filter((e) => e.kind === 'expense').map((e) => e.category))].sort((a, b) => a.localeCompare(b, 'es'));
 

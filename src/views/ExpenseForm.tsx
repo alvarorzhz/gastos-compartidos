@@ -7,7 +7,7 @@ import { choiceOf, formatPercent, HALF, owedFromSplit, simpleSplit, splitForChoi
 import { errorMessage, supabase } from '../lib/supabase';
 import type { Expense, Frequency, RecurringExpense } from '../lib/types';
 import { ReactionPicker } from './Reactions';
-import { AmountField, Avatar, CategoryIcon, confirmAction, DoubtHint, Notice, Segmented, Sheet, toast, type ViewProps  } from './common';
+import { AmountField, Avatar, CategoryIcon, confirmAction, DoubtHint, ExtraordinaryToggle, Notice, Segmented, Sheet, toast, type ViewProps } from './common';
 import { addedText } from './ExpenseRow';
 import { Icon } from './icons';
 import ScanReceipt from './ScanReceipt';
@@ -59,6 +59,8 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
   const [paidBy, setPaidBy] = useState(source?.paid_by ?? me);
   const [note, setNote] = useState(source?.note ?? prefill?.note ?? '');
   const [split, setSplit] = useState(() => (source ? splitFromExpense(source, me) : HALF));
+  // Extraordinario: cuenta en el total, pero no en medias ni previsiones. Solo en gastos (no en fijos).
+  const [extraordinary, setExtraordinary] = useState(expense?.extraordinary ?? false);
   // Un gasto antiguo con un reparto que no es ninguna de las tres opciones se queda como estaba.
   const [oldSplit] = useState(split);
   // Solo los gastos nuevos y los fijos tienen frecuencia; '' = no se repite.
@@ -80,7 +82,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
   const [error, setError] = useState<string | null>(null);
   const [badAmount, setBadAmount] = useState(false);
   // Un gasto nuevo a medias no abre esta parte: el resumen ya lo dice.
-  const [moreOpen, setMoreOpen] = useState((source != null && split.mode !== 'equal') || frequency !== '');
+  const [moreOpen, setMoreOpen] = useState((source != null && split.mode !== 'equal') || frequency !== '' || extraordinary);
 
   const [scanned, setScanned] = useState<string | null>(null);
   /** Lo dudoso del ticket escaneado; cada aviso se quita al tocar su campo (ya se ha revisado). */
@@ -220,6 +222,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
     setNote(fresh.note ?? '');
     setSplit(splitFromExpense(fresh, me));
     setEventId(fresh.event_id ?? '');
+    setExtraordinary(fresh.extraordinary ?? false);
     setError(null);
   }
 
@@ -238,6 +241,8 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
     const fields = { amount_cents: cents, category_id: categoryId, paid_by: paidBy, owed_cents: owed, note: note.trim() || null };
     // Solo se manda el viaje si se usa (así no hace falta para quien no tenga viajes).
     const eventFields = eventId ? { event_id: eventId } : expense?.event_id ? { event_id: null } : {};
+    // Igual con extraordinario: solo se manda si está marcado o si lo estaba.
+    const extraFields = extraordinary ? { extraordinary: true } : expense?.extraordinary ? { extraordinary: false } : {};
 
     if (template) {
       const rescheduled = date !== initialDate || frequency !== template.frequency;
@@ -271,14 +276,14 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
 
     if (expense && isQueued(expense.id)) {
       // Aún no se ha subido: se cambia la copia del móvil.
-      updateQueued(expense.id, { ...fields, ...eventFields, spent_on: date });
+      updateQueued(expense.id, { ...fields, ...eventFields, ...extraFields, spent_on: date });
       setBusy(false);
       toast('Gasto actualizado');
       return onClose();
     }
 
     if (expense && base) {
-      const changes = { ...fields, ...eventFields, spent_on: date };
+      const changes = { ...fields, ...eventFields, ...extraFields, spent_on: date };
       // Solo se guarda si sigue como estaba al abrirlo; si no, se pregunta qué hacer.
       const { data: saved, error } = await supabase.from('expenses').update(changes).eq('id', base.id).eq('updated_at', base.updated_at).select('*');
       if (error) {
@@ -314,11 +319,11 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
     const spotFields = spot ? { lat: spot.lat, lng: spot.lng } : {};
     const now = new Date().toISOString();
     const row: Expense = {
-      ...fields, ...eventFields, ...spotFields, id: crypto.randomUUID(), spent_on: date, household_id: data.household.id,
+      ...fields, ...eventFields, ...extraFields, ...spotFields, id: crypto.randomUUID(), spent_on: date, household_id: data.household.id,
       created_by: me, recurring_id: null, created_at: now, updated_at: now,
     };
     // Se pide la fila tal como queda guardada (con su hora de cambio), para poder editarla enseguida.
-    const { data: inserted, error } = await supabase.from('expenses').insert({ ...fields, ...eventFields, ...spotFields, id: row.id, spent_on: date, household_id: data.household.id, created_by: me }).select('*').maybeSingle();
+    const { data: inserted, error } = await supabase.from('expenses').insert({ ...fields, ...eventFields, ...extraFields, ...spotFields, id: row.id, spent_on: date, household_id: data.household.id, created_by: me }).select('*').maybeSingle();
     setBusy(false);
     if (error && isOfflineError(error)) {
       queueExpense(me, row);
@@ -476,6 +481,8 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
     : undefined;
   const splitSummary = partner ? splitLabel(choiceOf(split), myName, partner.display_name) : '';
   const repeatSummary = frequency ? capitalizeFirst(frequencyText(frequency)) : 'No se repite';
+  // Un fijo se repite cada mes: no tiene sentido marcarlo como extraordinario.
+  const showExtra = !template && !frequency;
 
   return (
     <Sheet
@@ -666,11 +673,11 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
           </div>
         )}
 
-        {(partner || showRepeat) && (
+        {(partner || showRepeat || showExtra) && (
           <button type="button" className="disclosure" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
-            <span>Reparto{showRepeat ? ' y repetición' : ''}</span>
+            <span>{partner ? 'Reparto y más' : 'Más opciones'}</span>
             <span className="row">
-              <span className="summary">{[partner ? splitSummary : null, showRepeat ? repeatSummary : null].filter(Boolean).join(' · ')}</span>
+              <span className="summary">{[partner ? splitSummary : null, showRepeat ? repeatSummary : null, showExtra && extraordinary ? 'Extraordinario' : null].filter(Boolean).join(' · ')}</span>
               <Icon name="chevronDown" size={18} />
             </span>
           </button>
@@ -703,6 +710,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
                 {date < today() && ' Como esa fecha ya pasó, también se apuntarán ahora los anteriores hasta hoy.'}
               </p>
             )}
+            {showExtra && <ExtraordinaryToggle checked={extraordinary} onChange={setExtraordinary} />}
           </div>
         )}
 

@@ -18,6 +18,14 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.34.0',
+    date: '2026-12-10',
+    changes: [
+      { kind: 'nuevo', text: 'Gastos extraordinarios: al apuntar o editar un gasto, en «Reparto y más», márcalo como extraordinario (una mudanza, una boda, un viaje grande). Cuenta en el total y en el saldo como siempre, pero no desvía las medias, la previsión de fin de mes, los límites propuestos ni las comparaciones con otros meses.' },
+      { kind: 'nuevo', text: 'En Personal también: un gasto o ingreso extraordinario no cuenta para la tendencia, los límites sugeridos ni el coach.' },
+    ],
+  },
+  {
     version: '3.33.0',
     date: '2026-12-09',
     changes: [

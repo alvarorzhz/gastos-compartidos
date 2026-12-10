@@ -45,3 +45,17 @@ describe('monthForecast', () => {
     expect(monthForecast('2026-10-15', many.slice(0, 7), [])?.reliability).toBe('medium');
   });
 });
+
+describe('monthForecast con extraordinarios', () => {
+  it('los cuenta tal cual, sin estirarlos ni que marquen el ritmo', () => {
+    const daily = Array.from({ length: 10 }, (_, i) => exp(`2026-11-${String(i + 1).padStart(2, '0')}`, 1000));
+    const big = { ...exp('2026-11-05', 200000), extraordinary: true };
+    const f = monthForecast('2026-11-10', [...daily, big], [])!;
+    expect(f.variableCents).toBe(10000);
+    expect(f.extraordinaryCents).toBe(200000);
+    expect(f.knownCents).toBe(200000);
+    // 100 € en 10 días → 300 € a fin de mes, más los 2.000 € de la mudanza.
+    expect(f.cents).toBe(230000);
+    expect(f.bigOne).toBeNull();
+  });
+});

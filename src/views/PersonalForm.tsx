@@ -6,7 +6,7 @@ import { errorMessage, supabase } from '../lib/supabase';
 import { FREQUENCIES, frequencyText, nextDate, recurringDate } from '../lib/recurring';
 import type { PaymentPrefill } from '../lib/payments';
 import type { Frequency, PersonalEntry, PersonalRecurring } from '../lib/types';
-import { AmountField, confirmAction, Notice, Segmented, Sheet, toast, type ViewProps } from './common';
+import { AmountField, confirmAction, ExtraordinaryToggle, Notice, Segmented, Sheet, toast, type ViewProps } from './common';
 import { Icon } from './icons';
 import { deleteWithUndo } from './undo';
 
@@ -31,6 +31,8 @@ export function PersonalForm({ data, reload, entry, template, kind: initialKind,
   const [note, setNote] = useState(source?.note ?? prefill?.note ?? '');
   // '' = no se repite. Solo para movimientos nuevos y fijos.
   const [frequency, setFrequency] = useState<Frequency | ''>(template?.frequency ?? '');
+  // Extraordinario: cuenta en el total, pero no en la tendencia ni en el coach. No en los fijos.
+  const [extraordinary, setExtraordinary] = useState(entry?.extraordinary ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const options = categoryOptions(data.personal, kind);
@@ -58,7 +60,8 @@ export function PersonalForm({ data, reload, entry, template, kind: initialKind,
     } else if (!entry && frequency) {
       result = await supabase.from('personal_recurring').insert({ ...base, frequency, start_on: date });
     } else {
-      const fields = { ...base, entry_on: date };
+      // Solo se manda si está marcado o si lo estaba.
+      const fields = { ...base, entry_on: date, ...(extraordinary || entry?.extraordinary ? { extraordinary } : {}) };
       result = entry
         ? await supabase.from('personal_entries').update(fields).eq('id', entry.id)
         : await supabase.from('personal_entries').insert(fields);
@@ -173,6 +176,7 @@ export function PersonalForm({ data, reload, entry, template, kind: initialKind,
           </p>
         )}
         {template && !template.active && <p className="field-hint">En pausa: no se apunta hasta que lo reanudes.</p>}
+        {!template && !frequency && <ExtraordinaryToggle checked={extraordinary} onChange={setExtraordinary} income={kind === 'income'} />}
         <div className="field">
           <label className="field-label" htmlFor={formId + '-note'}>Nota <span className="faint">(opcional)</span></label>
           <input id={formId + '-note'} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder={frequency ? 'Ej.: nómina, gimnasio' : ''} />

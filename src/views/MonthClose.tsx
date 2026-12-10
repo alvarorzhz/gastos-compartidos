@@ -11,7 +11,8 @@ import ReportButton from './ReportButton';
 export function MonthCloseSheet({ data, me, month, onClose }: ViewProps & { month: string; onClose: () => void }) {
   const c = monthClose(data, me, month);
   const partner = partnerOf(data.members, me);
-  const delta = c.spentCents - c.previousSpentCents;
+  // Sin los extraordinarios, en los dos meses: una mudanza no es «gastar más».
+  const delta = c.spentCents - c.extraordinaryCents - c.previousSpentCents;
   const [showAll, setShowAll] = useState(false);
   const categories = showAll ? c.categories : c.categories.slice(0, 5);
 
@@ -40,9 +41,10 @@ export function MonthCloseSheet({ data, me, month, onClose }: ViewProps & { mont
             {c.previousSpentCents > 0 && delta !== 0 && (
               <span className="xsmall muted row" style={{ gap: 4 }}>
                 <Icon name={delta > 0 ? 'arrowUp' : 'arrowDown'} size={13} />
-                {formatEuros(Math.abs(delta))} {delta > 0 ? 'más' : 'menos'} que el mes anterior
+                {formatEuros(Math.abs(delta))} {delta > 0 ? 'más' : 'menos'} que el mes anterior{c.extraordinaryCents > 0 ? ' sin extraordinarios' : ''}
               </span>
             )}
+            {c.extraordinaryCents > 0 && <span className="xsmall muted">{formatEuros(c.extraordinaryCents)} extraordinarios</span>}
           </div>
           <div className="stat-tile">
             <span className="stat-label">Presupuesto</span>
@@ -66,7 +68,7 @@ export function MonthCloseSheet({ data, me, month, onClose }: ViewProps & { mont
             <SectionHeader title="Por categoría" />
             <ul className="list with-icons">
               {categories.map((cat) => {
-                const d = cat.cents - cat.previousCents;
+                const d = cat.comparableCents - cat.previousCents;
                 return (
                   <li key={cat.categoryId} className="row-item">
                     <CategoryIcon name={cat.name} />

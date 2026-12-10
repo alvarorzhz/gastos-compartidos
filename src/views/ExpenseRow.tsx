@@ -74,6 +74,7 @@ export function ExpenseRow({ expense: e, data, me, onOpen, showDate, hideEvent }
             {partner && e.owed_cents != null && <><span className="tag tag-accent">{splitLabel(e, me, partner.display_name)}</span>{' '}</>}
             {pending && <><span className="tag tag-warn"><Icon name="clock" size={12} /> Sin subir</span>{' '}</>}
             {event && <><span className="tag"><Icon name="suitcase" size={12} /> {event.name}</span>{' '}</>}
+            {e.extraordinary && <><span className="tag">Extraordinario</span>{' '}</>}
             {e.recurring_id && <><Icon name="repeat" size={14} label="Gasto fijo" />{' '}</>}
             {meta.join(' · ')}
           </span>

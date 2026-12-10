@@ -114,3 +114,18 @@ describe('buildReportPdf', () => {
     expect((await PDFDocument.load(bytes)).getPageCount()).toBeLessThanOrEqual(2);
   });
 });
+
+describe('monthReport con extraordinarios', () => {
+  it('cuentan en el total pero no en las comparaciones', () => {
+    const data = sample();
+    data.expenses = [...data.expenses, { ...exp('casa', '2026-09-20', 200000, 'a', 'Mudanza'), extraordinary: true }, { ...exp('ocio', '2026-10-15', 50000, 'b', 'Boda'), extraordinary: true }];
+    const r = monthReport(data, '2026-10-01', '2026-11-02');
+    expect(r.spentCents).toBe(158000);
+    expect(r.extraordinaryCents).toBe(50000);
+    // Septiembre sin la mudanza.
+    expect(r.previousSpentCents).toBe(25000);
+    expect(r.averageCents).toBe(30000);
+    expect(r.categories.find((c) => c.name === 'Ocio')).toMatchObject({ cents: 58000, comparableCents: 8000 });
+    expect(evolutionText(r, 'octubre', 'septiembre')).toContain('sin extraordinarios');
+  });
+});

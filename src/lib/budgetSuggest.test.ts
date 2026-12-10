@@ -52,3 +52,11 @@ describe('suggestBudgets', () => {
     expect(suggestBudgets(MONTH, [cat('super')], three('super', [30000, 33000, 31000]), budgets)).toEqual([]);
   });
 });
+
+describe('suggestBudgets con extraordinarios', () => {
+  it('no los tiene en cuenta para lo que soléis gastar', () => {
+    const big = { ...exp('casa', '2026-10-15', 300000), extraordinary: true };
+    const plain = suggestBudgets(MONTH, [cat('casa')], [...three('casa', [5000, 5000, 5000]), big], []);
+    expect(plain[0]).toMatchObject({ suggestedCents: 5000, monthsCents: [5000, 5000, 5000] });
+  });
+});

@@ -176,7 +176,9 @@ export async function buildReportPdf(r: MonthReport): Promise<Uint8Array> {
   const status = r.budgetCents <= 0 ? null : ratio > 1 ? C.negative : ratio >= 0.85 ? C.warning : C.positive;
   // Con el mes a medias se compara con el anterior hasta el mismo día, no con el mes entero.
   const prevCompare = r.inProgress ? r.previousToDateCents : r.previousSpentCents;
-  const vsPrev = changeText(r.spentCents, prevCompare);
+  // Los extraordinarios no entran en las comparaciones (en ningún lado).
+  const comparable = r.spentCents - r.extraordinaryCents;
+  const vsPrev = changeText(comparable, prevCompare);
   const cards: { label: string; value: string; color?: RGB; sub: string[] }[] = [
     {
       label: 'GASTADO',
@@ -200,10 +202,10 @@ export async function buildReportPdf(r: MonthReport): Promise<Uint8Array> {
       ? {
           label: `FRENTE A ${prevName.toUpperCase()}`,
           value: vsPrev,
-          color: vsPrev === 'igual' ? C.text : r.spentCents > prevCompare ? C.negative : C.positive,
+          color: vsPrev === 'igual' ? C.text : comparable > prevCompare ? C.negative : C.positive,
           sub: r.inProgress
             ? [`${formatEuros(prevCompare)} a estas alturas`, `${formatEuros(r.previousSpentCents)} el mes entero`]
-            : [`${formatEuros(r.previousSpentCents)} en ${prevName}`, r.spentCents > r.previousSpentCents ? 'habéis gastado más' : 'habéis gastado menos'],
+            : [`${formatEuros(r.previousSpentCents)} en ${prevName}`, r.extraordinaryCents > 0 ? 'sin extraordinarios' : comparable > r.previousSpentCents ? 'habéis gastado más' : 'habéis gastado menos'],
         }
       : {
           label: `FRENTE A ${prevName.toUpperCase()}`,
@@ -276,8 +278,8 @@ export async function buildReportPdf(r: MonthReport): Promise<Uint8Array> {
       }
       text(formatEuros(c.cents), colAmount, y + 16, { size: 10, font: bold, align: 'right' });
       text(`${Math.round(c.share * 100)} %`, colShare, y + 16, { size: 9, color: C.text2, align: 'right' });
-      delta(c.cents, c.previousCents, colPrev, y + 16);
-      delta(c.cents, c.averageCents, colAvg, y + 16);
+      delta(c.comparableCents, c.previousCents, colPrev, y + 16);
+      delta(c.comparableCents, c.averageCents, colAvg, y + 16);
       bar(M + 16, y + 22, colAmount - 70 - M - 16, 5, c.cents / maxCents, col);
       y += 34;
     }
@@ -383,14 +385,16 @@ export function evolutionText(r: MonthReport, monthLower: string, prevName: stri
   const parts: string[] = [];
   const before = r.inProgress ? r.previousToDateCents : r.previousSpentCents;
   const when = r.inProgress ? `a estas alturas de ${prevName}` : `en ${prevName}`;
-  const vsPrev = changeText(r.spentCents, before);
+  const comparable = r.spentCents - r.extraordinaryCents;
+  const vsPrev = changeText(comparable, before);
   if (vsPrev) parts.push(vsPrev === 'igual' ? `lo mismo que ${when}` : `${vsPrev} que ${when} (${formatEuros(before)})`);
   if (r.averageMonths >= 2 && !r.inProgress) {
-    const vsAvg = changeText(r.spentCents, r.averageCents);
+    const vsAvg = changeText(comparable, r.averageCents);
     if (vsAvg) parts.push(vsAvg === 'igual' ? `justo la media de los ${r.averageMonths} meses anteriores` : `${vsAvg} que la media de los ${r.averageMonths} meses anteriores (${formatEuros(r.averageCents)})`);
   }
   const head = `En ${monthLower} ${r.inProgress ? 'lleváis' : 'gastasteis'} ${formatEuros(r.spentCents)}`;
   const tail = r.inProgress ? ' El mes aún no ha acabado, así que la comparación irá cambiando.' : '';
-  if (parts.length) return `${head}: ${parts.join(' y ')}.${tail}`;
+  const extra = r.extraordinaryCents > 0 ? ` Sin contar ${formatEuros(r.extraordinaryCents)} de gastos extraordinarios, que no entran en las comparaciones.` : '';
+  if (parts.length) return `${head}${extra ? `, ${formatEuros(comparable)} sin extraordinarios` : ''}: ${parts.join(' y ')}.${tail}`;
   return r.inProgress ? `${head}. Aún es pronto para compararlo con ${prevName}.${tail}` : `${head}. Aún no hay meses anteriores con los que comparar.`;
 }

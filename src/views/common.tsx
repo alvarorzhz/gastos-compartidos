@@ -340,6 +340,23 @@ export function Notice({ kind = 'info', icon, children, action }: {
 }
 
 /** Aviso amarillo bajo un campo leído de un ticket que conviene revisar. */
+/** Marcar un gasto como extraordinario (mudanza, boda, viaje grande): cuenta, pero no desvía «lo normal». */
+export function ExtraordinaryToggle({ checked, onChange, income = false }: { checked: boolean; onChange: (v: boolean) => void; income?: boolean }) {
+  return (
+    <div className="stack-sm">
+      <label className="check-line">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span>{income ? 'Ingreso extraordinario' : 'Gasto extraordinario'}</span>
+      </label>
+      {checked && (
+        <p className="field-hint">
+          {income ? 'Cuenta en el total, pero no en la tendencia ni en el coach. Para una paga extra, una herencia…' : 'Cuenta en el total, pero no en medias, previsiones ni límites propuestos. Para una mudanza, una boda, un viaje grande…'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function DoubtHint({ children }: { children: ReactNode }) {
   return (
     <p className="field-hint doubt-hint">
