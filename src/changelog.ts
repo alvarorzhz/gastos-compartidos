@@ -18,6 +18,14 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.35.0',
+    date: '2026-12-11',
+    changes: [
+      { kind: 'nuevo', text: 'Si algo falla en el móvil de alguno de los dos, a quien administra la app le llega un aviso al momento con quién, qué y dónde. Y cada mañana otro si las copias de seguridad llevan dos noches sin hacerse.' },
+      { kind: 'nuevo', text: 'Ajustes → Estado de la app (solo para quien la administra): versión publicada, base de datos al día, copias de cada noche y la semanal de fuera, el trabajo de cada mañana, errores, avisos de cada uno y uso frente a los planes gratis, de un vistazo.' },
+    ],
+  },
+  {
     version: '3.34.0',
     date: '2026-12-10',
     changes: [

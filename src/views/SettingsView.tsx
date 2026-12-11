@@ -15,8 +15,9 @@ import { AppErrors, Backups, ChangeHistory } from './DataSafety';
 import { VersionCard } from './WhatsNew';
 import { MonthReportPicker } from './ReportButton';
 import { FEATURES, setFeature, useFeatures } from '../lib/features';
+import HealthPanel, { useIsAppAdmin } from './HealthPanel';
 
-type SettingsPage = 'vosotros' | 'avisos' | 'usais' | 'datos' | 'cuenta';
+type SettingsPage = 'vosotros' | 'avisos' | 'usais' | 'datos' | 'cuenta' | 'estado';
 
 /** Portada de Ajustes: cuatro apartados que abren cada uno su página, para no tener todo en una lista larguísima. */
 const PAGES: { id: SettingsPage; title: string; meta: string; icon: IconName }[] = [
@@ -27,10 +28,14 @@ const PAGES: { id: SettingsPage; title: string; meta: string; icon: IconName }[]
   { id: 'cuenta', title: 'Cuenta', meta: 'Contraseña, instalar en el móvil, cerrar sesión y borrar', icon: 'user' },
 ];
 
+/** Solo para quien administra la app. */
+const ADMIN_PAGE: (typeof PAGES)[number] = { id: 'estado', title: 'Estado de la app', meta: 'Copias, trabajo de cada mañana, errores y uso', icon: 'chart' };
+
 export default function SettingsView(props: ViewProps & { email: string }) {
   const { data, me } = props;
   const partner = partnerOf(data.members, me);
   const [page, setPage] = useState<SettingsPage | null>(null);
+  const admin = useIsAppAdmin(me);
 
   function open(next: SettingsPage | null) {
     setPage(next);
@@ -38,7 +43,7 @@ export default function SettingsView(props: ViewProps & { email: string }) {
   }
 
   if (page) {
-    const info = PAGES.find((p) => p.id === page)!;
+    const info = [...PAGES, ADMIN_PAGE].find((p) => p.id === page)!;
     return (
       <>
         <button className="link-btn back-btn" onClick={() => open(null)}><Icon name="chevronLeft" size={18} /> Ajustes</button>
@@ -54,6 +59,7 @@ export default function SettingsView(props: ViewProps & { email: string }) {
         {page === 'usais' && <FeaturesPage />}
         {page === 'datos' && <DataPage {...props} />}
         {page === 'cuenta' && <AccountPage {...props} />}
+        {page === 'estado' && <HealthPanel />}
       </>
     );
   }
@@ -69,7 +75,7 @@ export default function SettingsView(props: ViewProps & { email: string }) {
 
       <section className="settings-group" aria-label="Apartados">
         <ul className="list with-icons">
-          {PAGES.map((p) => (
+          {(admin ? [...PAGES, ADMIN_PAGE] : PAGES).map((p) => (
             <li key={p.id}>
               <button className="row-item" onClick={() => open(p.id)}>
                 <span className="icon-tile accent"><Icon name={p.icon} /></span>

@@ -53,6 +53,7 @@ La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Pers
 - **Apuntar al pagar con Apple Pay**: guía para crear el atajo de Cartera en el iPhone.
 - **Instalar en el móvil**, **Lo que la app hace sola**, **Ver novedades** y borrar el espacio o la cuenta.
 - **Tus datos**: resumen del mes en PDF (eligiendo el mes), exportar todo (Excel con una hoja por tabla, o JSON), copias de seguridad diarias, historial de cambios de los gastos (con «Recuperar» para lo borrado) y **errores de la app** (lo que ha fallado en el móvil de alguno de los dos en los últimos 90 días).
+- **Estado de la app** (solo quien administra la app: quien creó el espacio): versión publicada, migraciones al día, copias (la de cada noche y la semanal de GitHub), el trabajo de cada mañana, errores, avisos de cada uno y uso frente a los planes gratis. Además, cada error nuevo le llega como aviso al móvil al momento, y cada mañana otro si las copias llevan dos noches sin hacerse.
 
 Además: tiempo real entre los dos móviles, tema «Jardín» con modo oscuro automático, animaciones suaves cuando pasa algo, carga por secciones (con buena cobertura se bajan todas al entrar), se instala como app (PWA) y se abre sin conexión con los datos de la última vez. Moneda: EUR.
 
@@ -101,6 +102,8 @@ Cada archivo de [`supabase/migrations/`](supabase/migrations/) se ejecuta **una 
 | `0018_deseos.sql` | Deseos y caprichos con los votos de cada uno | 3.23.0 |
 | `0019_mapa.sql` | Dónde estabais al apuntar cada gasto, para el mapa | 3.30.0 |
 | `0020_saldar_y_resumen_anual.sql` | Deja a `avisar` apuntar los avisos de saldar y del resumen del año | 3.31.0 |
+| `0021_extraordinarios.sql` | Gastos extraordinarios, fuera de medias y previsiones | 3.34.0 |
+| `0022_estado_y_avisos_de_errores.sql` | Aviso al móvil de cada error nuevo y Ajustes → Estado de la app | 3.35.0 |
 
 ## Puesta en marcha (desde cero)
 

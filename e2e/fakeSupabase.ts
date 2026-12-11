@@ -79,6 +79,8 @@ export interface Fake {
   writes: { what: string; body: unknown }[];
   /** true = el móvil se queda sin conexión: cada petición falla como sin red. */
   offline: boolean;
+  /** Lo que devuelve app_health() si Ana administra la app (null: no la administra). */
+  health: Row | null;
 }
 
 function fakeJwt(sub: string): string {
@@ -124,6 +126,8 @@ async function handleRest(route: Route, fake: Fake) {
       return json(change?.expense_id ?? null);
     }
     if (name === 'my_pay_key') return json(null);
+    if (name === 'is_app_admin') return json(fake.health != null);
+    if (name === 'app_health') return fake.health ? json(fake.health) : json({ code: '42501', message: 'Solo para quien administra la app' }, 403);
     return json(name.startsWith('generate_') ? 0 : []);
   }
 
@@ -161,8 +165,8 @@ async function handleRest(route: Route, fake: Fake) {
 }
 
 /** Abre la app con la sesión de Ana ya iniciada (o sin sesión) contra el Supabase de mentira. */
-export async function openApp(page: Page, { loggedIn = true, tables = sampleData() } = {}): Promise<Fake> {
-  const fake: Fake = { tables, writes: [], offline: false };
+export async function openApp(page: Page, { loggedIn = true, tables = sampleData(), health = null as Row | null } = {}): Promise<Fake> {
+  const fake: Fake = { tables, writes: [], offline: false, health };
   const session = {
     access_token: fakeJwt(ANA), refresh_token: 'refresco', token_type: 'bearer', expires_in: 3600 * 24 * 365,
     expires_at: 4102444800, user,
