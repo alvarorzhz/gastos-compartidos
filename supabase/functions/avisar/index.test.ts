@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDaysIso, addMonth, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody, settleReminder,
+  addDaysIso, addMonth, backupStaleText, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, errorsMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody, settleReminder,
   type NewExpense,
 } from './index';
 
@@ -148,5 +148,38 @@ describe('aviso para saldar', () => {
   it('nada si estáis en paz o es menos de 1 €', () => {
     expect(settleReminder(a, b, [e(20000, 'a', '2026-01-01')], [{ amount_cents: 10000, from_user: 'b', to_user: 'a', paid_on: '2026-01-02' }], '2026-11-01')).toBeNull();
     expect(settleReminder(a, b, [e(150, 'a', '2026-01-01')], [], '2026-11-01')).toBeNull();
+  });
+});
+
+describe('avisos de errores y del servidor', () => {
+  const names: Record<string, string> = { a: 'Alvaro', p: 'Patri' };
+  const nameOf = (id: string) => names[id] ?? 'sin espacio';
+
+  it('un error: quién, qué y dónde', () => {
+    const m = errorsMessage([{ user_id: 'p', message: 'No se pudo guardar', place: 'gastos', app_version: '3.35.0' }], nameOf);
+    expect(m.title).toBe('Error en la app (Patri)');
+    expect(m.body).toBe('No se pudo guardar · gastos · versión 3.35.0');
+    expect(m.tag).toBe('errores');
+  });
+
+  it('varios errores: resumidos, con quién los tuvo', () => {
+    const e = (user_id: string, message: string) => ({ user_id, message, place: null, app_version: null });
+    const m = errorsMessage([e('p', 'Uno'), e('a', 'Dos'), e('p', 'Tres'), e('p', 'Cuatro')], nameOf);
+    expect(m.title).toBe('4 errores en la app (Patri y Alvaro)');
+    expect(m.body).toBe('Uno · Dos · Tres…');
+  });
+
+  it('corta los mensajes largos', () => {
+    const m = errorsMessage([{ user_id: 'x', message: 'a'.repeat(300), place: null, app_version: null }], nameOf);
+    expect(m.title).toBe('Error en la app (sin espacio)');
+    expect(m.body.length).toBe(140);
+  });
+
+  it('avisa de las copias solo tras dos noches sin copia', () => {
+    const now = new Date('2026-12-11T08:00:00Z');
+    expect(backupStaleText(null, now)).toBeNull();
+    expect(backupStaleText('2026-12-11T03:00:00Z', now)).toBeNull();
+    expect(backupStaleText('2026-12-09T08:00:00Z', now)).toBeNull();
+    expect(backupStaleText('2026-12-08T03:00:00Z', now)).toContain('hace 3 días');
   });
 });

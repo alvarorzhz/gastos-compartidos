@@ -841,6 +841,9 @@ button.row-main:active:not(:disabled) { transform: none; }
 .icon-tile.accent { background: var(--accent-soft); color: var(--accent); }
 .icon-tile.positive { background: var(--positive-soft); color: var(--positive); }
 .icon-tile.negative { background: var(--negative-soft); color: var(--negative); }
+.icon-tile.warning { background: var(--warning-soft); color: var(--warning); }
+.health-list .row-meta { -webkit-line-clamp: 6; line-clamp: 6; }
+.health-list a { display: inline-block; margin-top: var(--s1); color: var(--accent); font-weight: 600; }
 
 /* ───────────── Avisos, estados vacíos y carga ───────────── */
 

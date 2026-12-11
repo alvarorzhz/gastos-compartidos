@@ -12,6 +12,11 @@
 //   semana y el día 1 el del mes (con el saldo entre los dos). Si toca saldar (50 € o más,
 //   o 30 días sin quedar en paz) lo recuerda como mucho una vez por semana, y el 1 de enero
 //   avisa de que el resumen del año ya está listo.
+// - POST { errors: true, secret }: la llama el servidor en cuanto la app apunta un error en
+//   app_errors (ver 0022_estado_y_avisos_de_errores.sql). Avisa a quien administra la app
+//   («Error en la app (Patri)»), cada error una sola vez y como mucho un aviso cada 10 minutos.
+//   El trabajo de cada mañana manda los que no salieran y avisa si las copias de seguridad
+//   llevan dos días sin hacerse.
 // - POST ?pago=CLAVE { importe, tienda, tarjeta }: la llama el atajo del iPhone al pagar con
 //   Apple Pay (ver 0012_pagos_apple_pay.sql). Guarda el pago por confirmar y avisa a quien pagó
 //   («Toca para apuntarlo»); al tocar el aviso se abre la app con el gasto relleno.
@@ -142,9 +147,17 @@ async function handle(req: Request): Promise<Response> {
     if (body?.daily) {
       const { data: auto } = await admin.from('automation').select('secret').eq('id', 1).maybeSingle();
       if (!auto?.secret || typeof body.secret !== 'string' || body.secret !== auto.secret) return json({ error: 'No autorizado' }, 401);
-      const sent = await daily(admin, madridDate(new Date()));
+      let sent = await daily(admin, madridDate(new Date()));
+      sent += await healthNotice(admin).catch((err) => (console.error('Estado de la app', String(err)), 0));
       await admin.from('automation').update({ last_notified_at: new Date().toISOString() }).eq('id', 1);
       return json({ sent });
+    }
+
+    // Errores nuevos de la app: el servidor llama en cuanto se apuntan, con la misma clave.
+    if (body?.errors) {
+      const { data: auto } = await admin.from('automation').select('secret').eq('id', 1).maybeSingle();
+      if (!auto?.secret || typeof body.secret !== 'string' || body.secret !== auto.secret) return json({ error: 'No autorizado' }, 401);
+      return json({ sent: await errorsNotice(admin, true) });
     }
 
     // Un pago con Apple Pay desde el atajo del iPhone: se presenta con la clave de quien paga.
@@ -583,6 +596,110 @@ async function dailyFor(admin: SupabaseClient, h: string, today: string) {
         url: '/',
       });
       sent += summarySubs.length;
+    }
+  }
+  return sent;
+}
+
+// ---------------------------------------------------------------------------
+// Errores de la app y estado del servidor: solo a quien administra la app.
+// ---------------------------------------------------------------------------
+
+export interface ErrorRow {
+  user_id: string;
+  message: string;
+  place: string | null;
+  app_version: string | null;
+}
+
+/** El aviso de errores nuevos: uno, con su detalle; varios, resumidos. */
+export function errorsMessage(errors: ErrorRow[], nameOf: (userId: string) => string): Message {
+  const short = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
+  if (errors.length === 1) {
+    const e = errors[0];
+    const where = [e.place, e.app_version && 'versión ' + e.app_version].filter(Boolean).join(' · ');
+    return {
+      title: `Error en la app (${nameOf(e.user_id)})`,
+      body: short(e.message, 140) + (where ? ` · ${where}` : ''),
+      tag: 'errores',
+      url: '/#ajustes',
+    };
+  }
+  const people = [...new Set(errors.map((e) => nameOf(e.user_id)))];
+  const lines = errors.slice(0, 3).map((e) => short(e.message, 60));
+  return {
+    title: `${errors.length} errores en la app (${joinList(people)})`,
+    body: lines.join(' · ') + (errors.length > 3 ? '…' : ''),
+    tag: 'errores',
+    url: '/#ajustes',
+  };
+}
+
+/** Horas sin copia a partir de las que se avisa (igual que src/lib/backupHealth.ts). */
+export const BACKUP_STALE_HOURS = 50;
+
+/** ¿Hay que avisar de que las copias no se hacen? Sin ninguna copia todavía, no. */
+export function backupStaleText(lastTakenAt: string | null, now: Date): string | null {
+  if (!lastTakenAt) return null;
+  const hours = (now.getTime() - new Date(lastTakenAt).getTime()) / 3_600_000;
+  if (!(hours > BACKUP_STALE_HOURS)) return null;
+  const days = Math.floor(hours / 24);
+  return `La última copia de seguridad es de hace ${days} ${days === 1 ? 'día' : 'días'}. Mira Ajustes → Estado de la app.`;
+}
+
+/** Móviles de quien administra la app, y los nombres de todos. */
+async function adminTarget(admin: SupabaseClient) {
+  const { data: adminId } = await admin.rpc('app_admin_id');
+  if (typeof adminId !== 'string') return null;
+  const [{ data: subs }, { data: members }] = await Promise.all([
+    admin.from('push_subscriptions').select('*').eq('user_id', adminId),
+    admin.from('members').select('user_id, display_name'),
+  ]);
+  const names = new Map((members ?? []).map((m) => [m.user_id as string, m.display_name as string]));
+  return { subs: (subs ?? []) as Sub[], nameOf: (id: string) => names.get(id) ?? 'sin espacio' };
+}
+
+/** Como mucho un aviso de errores al momento cada tanto; lo demás va en el de la mañana. */
+export const ERRORS_PUSH_GAP_MS = 10 * 60 * 1000;
+
+/**
+ * Avisa de los errores que aún no se han avisado (cada uno una sola vez, aunque llamen dos veces).
+ * Al momento (`immediate`): solo los de alguien con espacio y como mucho uno cada 10 minutos, para
+ * que nadie pueda llenar el móvil de avisos. Por la mañana, todos los que queden.
+ */
+async function errorsNotice(admin: SupabaseClient, immediate = false): Promise<number> {
+  const target = await adminTarget(admin);
+  if (!target || target.subs.length === 0) return 0;
+  const now = new Date();
+  if (immediate) {
+    // Se reserva el turno: si otro aviso salió hace menos de 10 minutos, no se toca nada.
+    const { data: turn } = await admin
+      .from('automation')
+      .update({ errors_pushed_at: now.toISOString() })
+      .eq('id', 1)
+      .or(`errors_pushed_at.is.null,errors_pushed_at.lt."${new Date(now.getTime() - ERRORS_PUSH_GAP_MS).toISOString()}"`)
+      .select('id');
+    if (!turn?.length) return 0;
+  }
+  let claim = admin.from('app_errors').update({ notified_at: now.toISOString() }).is('notified_at', null);
+  if (immediate) claim = claim.not('household_id', 'is', null);
+  const { data: claimed } = await claim.select('id, user_id, message, place, app_version, happened_at');
+  if (!claimed?.length) return 0;
+  const errors = (claimed as (ErrorRow & { happened_at: string })[]).sort((a, b) => a.happened_at.localeCompare(b.happened_at));
+  await send(admin, target.subs, errorsMessage(errors, target.nameOf));
+  return target.subs.length;
+}
+
+/** Cada mañana: errores que no salieran al momento y, si las copias no se hacen, también. */
+async function healthNotice(admin: SupabaseClient): Promise<number> {
+  let sent = await errorsNotice(admin);
+  const { data: last } = await admin.from('backups').select('taken_at').order('taken_at', { ascending: false }).limit(1);
+  const text = backupStaleText((last?.[0]?.taken_at as string | undefined) ?? null, new Date());
+  if (text) {
+    const target = await adminTarget(admin);
+    if (target?.subs.length) {
+      await send(admin, target.subs, { title: 'Las copias de seguridad no se están haciendo', body: text, tag: 'copias', url: '/#ajustes' });
+      sent += target.subs.length;
     }
   }
   return sent;

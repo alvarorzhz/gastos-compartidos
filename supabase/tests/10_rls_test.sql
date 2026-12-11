@@ -446,7 +446,7 @@ select pg_temp.check((select count(*) from backups where household_id = :'rhid' 
   and taken_at < now() - interval '14 days') between 5 and 6, 'los lunes viejos se quedan');
 select pg_temp.check((select min(taken_at) from backups where household_id = :'rhid') > now() - interval '57 days', 'lo de hace más de 8 semanas se borra');
 select pg_temp.check((select data ? 'challenges' and data ? 'expense_changes' and data ? 'wishes' and data ? 'wish_votes' from backups where household_id = :'rhid' order by taken_at desc limit 1), 'la copia lleva retos, historial y deseos');
-select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 21, 'migraciones registradas');
+select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 22, 'migraciones registradas');
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-00000000000a', 'a@example.com');
 
@@ -473,6 +473,31 @@ set role authenticated;
 insert into app_errors (household_id, message) values (:'rhid', 'Fallo nuevo');
 select pg_temp.check((select array_agg(message) from app_errors) = '{"Fallo nuevo"}', 'los errores de hace más de 90 días se borran solos');
 delete from app_errors;
+
+-- Estado de la app y avisos de errores (0022): solo quien administra (A, que creó el espacio) ve el panel.
+select pg_temp.check(public.is_app_admin(), 'A administra la app');
+select pg_temp.check((public.app_health() -> 'errors' ->> 'total')::int = 0 and public.app_health() ->> 'migration' = '0022', 'A ve el estado de la app');
+select pg_temp.check(jsonb_array_length(public.app_health() -> 'push') = 2, 'el panel enseña los avisos de los dos');
+insert into app_errors (household_id, message) values (:'rhid', 'Fallo por avisar');
+select pg_temp.check((select notified_at is null from app_errors where message = 'Fallo por avisar'), 'el error nuevo queda por avisar');
+select pg_temp.check((public.app_health() -> 'errors' ->> 'unnotified')::int = 1, 'el panel cuenta los errores sin avisar');
+select pg_temp.expect_error($$ update app_errors set notified_at = now() $$);
+select pg_temp.expect_error($$ select public.mark_external_backup('copia falsa') $$);
+select pg_temp.expect_error($$ select public.app_admin_id() $$);
+select pg_temp.login('00000000-0000-0000-0000-00000000000b', 'b@example.com');
+select pg_temp.check(not public.is_app_admin(), 'B no administra la app');
+update members set joined_at = '2000-01-01' where user_id = auth.uid();
+select pg_temp.check(not public.is_app_admin(), 'B no se cuela como administrador cambiando su fecha de entrada');
+select pg_temp.check((select joined_at > '2001-01-01' from members where user_id = auth.uid()), 'nadie cambia su fecha de entrada');
+select pg_temp.expect_error($$ select public.app_health() $$);
+select pg_temp.login('00000000-0000-0000-0000-00000000000c', 'c@example.com');
+select pg_temp.expect_error($$ select public.app_health() $$);
+reset role;
+select public.mark_external_backup('copia-2026-12-14');
+select pg_temp.check((select external_backup_note from automation where id = 1) = 'copia-2026-12-14', 'la copia de GitHub apunta cuándo se hizo');
+delete from app_errors;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-00000000000a', 'a@example.com');
 
 -- Retos (0016): uno propone, el otro acepta; los ven los dos y nadie más.
 select id as rcat from categories where household_id = :'rhid' and name = 'Casa' \gset

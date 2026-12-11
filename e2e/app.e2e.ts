@@ -280,6 +280,37 @@ test('Ajustes: errores de la app, verlos, borrarlos y apuntar uno nuevo', async 
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST app_errors')?.body).toMatchObject([{ message: 'Fallo de prueba', place: 'ajustes' }]);
 });
 
+test('Ajustes → Estado de la app: solo para quien la administra, con lo que falla', async ({ page }) => {
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  const health = {
+    checked_at: hoursAgo(0), db_bytes: 16 * 1024 * 1024, migration: '0022', users: 2,
+    jobs: [{ name: 'gastos-cada-manana', schedule: '0 8 * * *', active: true, last_status: 'succeeded', last_start: hoursAgo(3), last_message: '1 row' }],
+    automation: { scheduled: true, last_run_at: hoursAgo(3), last_result: '1 gasto fijo y 0 fijos personales', last_notified_at: hoursAgo(3), external_backup_at: null, external_backup_note: null },
+    backups: { last_at: hoursAgo(5), count: 20 },
+    errors: { day: 1, week: 1, total: 1, last_at: hoursAgo(1), unnotified: 0 },
+    push: [{ name: 'Ana', devices: 1 }, { name: 'Bea', devices: 0 }],
+  };
+  const fake = await openApp(page, { health });
+  await openFromMenu(page, 'Ajustes');
+  await page.getByRole('button', { name: /Estado de la app/ }).click();
+  const panel = page.getByRole('region', { name: 'De un vistazo' });
+  await expect(panel.getByText(/1 cosa falla y 2 para mirar/)).toBeVisible();
+  await expect(panel.getByText(/faltan los secretos SUPABASE_DB_URL y BACKUP_PASSPHRASE/)).toBeVisible();
+  await expect(panel.getByText(/Bea no tiene los avisos activados/)).toBeVisible();
+  await expect(panel.getByText(/Funcionó hoy a las|Funcionó ayer a las/)).toBeVisible();
+  await expect(panel.getByText(/16 MB de 500 MB/)).toBeVisible();
+  // La prueba del aviso apunta un error, que el servidor avisa al momento.
+  await panel.getByRole('button', { name: 'Probar el aviso de errores' }).click();
+  await expect.poll(() => fake.writes.find((w) => w.what === 'POST app_errors')?.body).toMatchObject([{ message: /Prueba del aviso/, place: 'estado de la app' }]);
+});
+
+test('Ajustes → Estado de la app no sale a quien no administra', async ({ page }) => {
+  await openApp(page);
+  await openFromMenu(page, 'Ajustes');
+  await expect(page.getByRole('button', { name: /Tus datos/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Estado de la app/ })).toHaveCount(0);
+});
+
 /** PDF sencillo con texto (como el ticket de la app de la tienda): cada fila, sus trozos en columnas. */
 function ticketPdf(rows: string[][]): Buffer {
   const text = rows.flatMap((parts, row) => parts.map((p, i) => `BT /F1 10 Tf ${20 + i * 200} ${780 - row * 14} Td (${p}) Tj ET`)).join('\n');

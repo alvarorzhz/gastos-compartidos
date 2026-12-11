@@ -21,6 +21,8 @@ function appFiles(): Plugin {
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle).filter((f) => f.startsWith('assets/')).map((f) => '/' + f).sort();
       this.emitFile({ type: 'asset', fileName: 'app-files.json', source: JSON.stringify(files) });
+      // La versión publicada, para Ajustes → Estado de la app.
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: pkg.version }) });
     },
   };
 }

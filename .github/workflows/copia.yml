@@ -110,3 +110,10 @@ jobs:
           path: ${{ env.NOMBRE }}.tar.gz.gpg
           retention-days: 90
           if-no-files-found: error
+
+      # Para que Ajustes → Estado de la app sepa cuándo fue la última copia de fuera.
+      - name: Apuntar la copia en Supabase
+        if: steps.secretos.outputs.listo == 'si'
+        run: |
+          docker run --rm --network host postgres:17-alpine psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qc "select public.mark_external_backup('$NOMBRE')" \
+            || echo "::warning::No se ha podido apuntar la copia en Supabase (¿falta la migración 0022?)."
