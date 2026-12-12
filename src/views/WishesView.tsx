@@ -186,13 +186,26 @@ function WishRow(props: ViewProps & { r: RankedWish; rank: number; onOpen: () =>
         ? `Falta el voto de ${partner.display_name}`
         : moodText(r);
 
+  // Sin upsert: en la base de datos solo se puede cambiar la nota y la hora de un voto, y el
+  // upsert intenta reescribir también el deseo y la persona, así que daba «sin permiso» (3.35.1).
+  async function saveVote(score: number) {
+    const updated_at = new Date().toISOString();
+    const change = () => supabase.from('wish_votes').update({ score, updated_at }).eq('wish_id', w.id).eq('user_id', me).select('wish_id');
+    if (mine != null) {
+      const { data: rows, error } = await change();
+      if (error || (rows && rows.length > 0)) return error;
+    }
+    const { error } = await supabase.from('wish_votes').insert({ wish_id: w.id, household_id: data.household.id, user_id: me, score, updated_at });
+    // Ya había votado desde el otro móvil: entonces se cambia ese voto.
+    if (error?.code === '23505') return (await change()).error;
+    return error;
+  }
+
   async function vote(score: number) {
     if (score === mine) return;
     setJustVoted(score);
     setBusy(true);
-    const { error } = await supabase
-      .from('wish_votes')
-      .upsert({ wish_id: w.id, household_id: data.household.id, user_id: me, score, updated_at: new Date().toISOString() }, { onConflict: 'wish_id,user_id' });
+    const error = await saveVote(score);
     setBusy(false);
     if (error) return toast('No se ha podido votar: ' + errorMessage(error), 'error');
     await reload();
