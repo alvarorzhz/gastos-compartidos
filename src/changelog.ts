@@ -18,6 +18,13 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.35.1',
+    date: '2026-12-12',
+    changes: [
+      { kind: 'correccion', text: 'Votar deseos y caprichos ya funciona para los dos: antes salía «No tienes permiso para hacer esto».' },
+    ],
+  },
+  {
     version: '3.35.0',
     date: '2026-12-11',
     changes: [

@@ -543,6 +543,12 @@ on conflict (wish_id, user_id) do update set score = excluded.score, updated_at 
 insert into wish_votes (wish_id, household_id, score) values (:'rwish', :'rhid', 2)
 on conflict (wish_id, user_id) do update set score = excluded.score, updated_at = now();
 select pg_temp.check((select score from wish_votes where user_id = auth.uid()) = 2, 'B cambia su voto');
+-- Como vota la app (3.35.1): cambia solo la nota. El upsert de la API reescribe todas las
+-- columnas, también el deseo y la persona, y eso no se deja: era el «sin permiso» al votar.
+update wish_votes set score = 3, updated_at = now() where wish_id = :'rwish' and user_id = auth.uid();
+select pg_temp.check((select score from wish_votes where user_id = auth.uid()) = 3, 'B cambia su voto como la app');
+select pg_temp.expect_error(format($$ insert into wish_votes (wish_id, household_id, user_id, score) values (%L, %L, auth.uid(), 1)
+  on conflict (wish_id, user_id) do update set wish_id = excluded.wish_id, household_id = excluded.household_id, user_id = excluded.user_id, score = excluded.score $$, :'rwish', :'rhid'));
 update wish_votes set score = 0 where user_id = '00000000-0000-0000-0000-00000000000a';
 delete from wish_votes where user_id = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.check((select score from wish_votes where user_id = '00000000-0000-0000-0000-00000000000a') = 3, 'B no toca el voto de A');

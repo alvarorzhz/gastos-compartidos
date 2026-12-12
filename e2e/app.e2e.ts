@@ -494,6 +494,10 @@ test('Deseos: apuntar un capricho, votar y que salga el elegido', async ({ page 
   const tables = sampleData();
   tables.wishes.push({ id: 'w-1', household_id: tables.households[0].id, kind: 'treat', name: 'Tarde de spa', price_cents: 9000, note: null, created_by: BEA, done_at: null, goal_id: null, created_at: '2026-11-01T10:00:00Z' });
   tables.wish_votes.push({ wish_id: 'w-1', household_id: tables.households[0].id, user_id: BEA, score: 3, updated_at: '2026-11-01T10:00:00Z' });
+  // Uno que ya tiene tu voto (y Bea pasa, así que no es el elegido), para cambiarlo.
+  tables.wishes.push({ id: 'w-2', household_id: tables.households[0].id, kind: 'treat', name: 'Karaoke', price_cents: null, note: null, created_by: ANA, done_at: null, goal_id: null, created_at: '2026-11-02T10:00:00Z' });
+  tables.wish_votes.push({ wish_id: 'w-2', household_id: tables.households[0].id, user_id: ANA, score: 1, updated_at: '2026-11-02T10:00:00Z' });
+  tables.wish_votes.push({ wish_id: 'w-2', household_id: tables.households[0].id, user_id: BEA, score: 0, updated_at: '2026-11-02T10:00:00Z' });
   const fake = await openApp(page, { tables });
 
   // Desde la 3.26.0 los caprichos ya no salen en Inicio: se llega por Presupuesto → Deseos.
@@ -504,6 +508,11 @@ test('Deseos: apuntar un capricho, votar y que salga el elegido', async ({ page 
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST wish_votes')?.body).toMatchObject({ wish_id: 'w-1', user_id: ANA, score: 3 });
   const chosen = page.getByRole('region', { name: 'El capricho elegido' });
   await expect(chosen).toContainText('Tarde de spa');
+  // Cambiar el voto solo toca la nota y la hora: la base de datos no deja reescribir el deseo
+  // ni la persona, y por eso el upsert de antes daba «sin permiso» (3.35.1).
+  await page.getByRole('group', { name: /Karaoke/ }).getByRole('button', { name: 'Me apetece mucho', exact: true }).click();
+  await expect.poll(() => fake.writes.find((w) => w.what === 'PATCH wish_votes')?.body).toEqual({ score: 2, updated_at: expect.any(String) });
+  expect(fake.tables.wish_votes.find((v) => v.wish_id === 'w-2' && v.user_id === ANA)?.score).toBe(2);
 
   await page.getByRole('button', { name: 'Añadir capricho' }).click();
   const sheet = page.getByRole('dialog', { name: 'Añadir capricho' });
