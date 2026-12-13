@@ -1,32 +1,36 @@
 # Gastos compartidos
 
-App web privada, pensada para el móvil, para que dos personas apunten sus gastos comunes, vean quién debe a quién y comparen cada mes lo gastado con lo presupuestado. Versión actual: **3.31.0** (el historial completo está en [`src/changelog.ts`](src/changelog.ts) y en la app, **Ajustes → Ver novedades**).
+App web privada, pensada para el móvil, para que dos personas apunten sus gastos comunes, vean quién debe a quién y comparen cada mes lo gastado con lo presupuestado. Versión actual: **3.35.1** (el historial completo está en [`src/changelog.ts`](src/changelog.ts) y en la app, **Ajustes → Ver novedades**).
 
 En producción: <https://gastos-compartidos-eight.vercel.app>
 
 ## Qué hace
 
-La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Personal · Ajustes**.
+En el móvil, la barra de abajo tiene **Inicio · Gastos · + · Compra · Presupuesto** (en pantallas estrechas pone «Plan»). **Personal** y **Ajustes** se abren tocando tu foto, arriba a la derecha. En el ordenador todas las secciones están en la barra lateral.
 
-**Inicio**
-- Cómo va el mes con un anillo del presupuesto, la racha de meses cumpliéndolo y la **previsión de fin de mes** (desde el día 5, contando los fijos que faltan). La previsión dice si hay pocos datos todavía, si es orientativa o bastante fiable, y con «¿De dónde sale?» enseña qué gastos usa, qué supone y por qué podría fallar.
-- Lo que pide algo: lo último que ha hecho la pareja (con un 🤍 rápido), avisos de presupuesto, **pagos por confirmar** de Apple Pay, **gastos repetidos** para unir en uno y gastos que conviene hacer fijos.
-- Widgets con el saldo, la hucha, quién paga, los caprichos y el calendario. **Retos de pareja** («súper por debajo de 300 €», «una semana sin pedir a domicilio»): uno propone, el otro acepta y la app va contando.
-- **Historia del mes**: el mes contado en pantallas a pantalla completa, al estilo de los resúmenes de fin de año de la música. Sale el día 1 y se puede abrir los 10 primeros días del mes.
+**Inicio** (corto a propósito: lo demás vive en su sección)
+- Lo gastado en el mes con un anillo del presupuesto: si vais bien, justos o pasados, y cuánto queda.
+- Avisos en una línea que se abren al tocarlos: categorías al límite, **pagos por confirmar** de Apple Pay, **gastos repetidos** para unir en uno, gastos que parecen fijos, copias de seguridad que no se están haciendo y el confeti del buen mes.
 - **Aviso para saldar**: con 50 € o más pendientes, o 30 días sin quedar en paz, sale un aviso con «Ya está saldado» (anota el pago por el saldo entero) y «Más tarde» (lo calla una semana en ese móvil). Con los avisos activados, también llega al móvil una vez por semana como mucho.
-- **Resumen del año**: el año común en pantallas, como la historia del mes (mes a mes, categoría y sitio estrella, meses dentro del presupuesto…). Sale en Inicio del 15 de diciembre al 31 de enero, con aviso al móvil el 1 de enero, y siempre en Presupuesto.
+- **Historia del mes**: el mes contado en pantallas a pantalla completa, al estilo de los resúmenes de fin de año de la música. Sale el día 1 y se puede abrir los 10 primeros días del mes.
+- **Resumen del año**: el año común en pantallas, como la historia del mes (mes a mes, categoría y sitio estrella, meses dentro del presupuesto…). Sale en Inicio del 15 de diciembre al 31 de enero, con aviso al móvil el 1 de enero, y siempre en Presupuesto → Resúmenes.
+- El saldo, la hucha con más movimiento y los 3 últimos movimientos.
+- Al abrir la app no salta nada: ni ventanas ni resúmenes automáticos.
 
 **Gastos**
 - Importe, fecha, categoría, quién pagó y nota. Reparto con tres opciones: «A medias» (por defecto), «Todo de» uno o «Todo de» la otra persona. Los gastos antiguos con otro porcentaje se conservan tal cual.
 - **Saldo** y **reembolsos** (Bizum, transferencia…): solo se anotan, la app no mueve dinero. Confeti al quedar en paz.
 - **Reacciones**: un emoji o un comentario corto en cada gasto, que le llega a la pareja.
+- **Gasto extraordinario** (en «Reparto y más»): una mudanza, una boda, un viaje grande. Cuenta en el total, el saldo y el presupuesto del mes, pero no en las medias, la previsión, los límites propuestos ni las comparaciones con otros meses.
 - **Gastos fijos** semanales, mensuales o anuales, que se apuntan solos cada mañana. Si algo se repite cada mes, la app propone hacerlo fijo.
 - **Viajes y eventos**: agrupan los gastos de unas fechas con su total y su saldo.
 - **Calendario** del mes: lo gastado cada día en colores, los días sin gastar y los fijos que vienen.
+- **Mapa**: dónde os dejáis el dinero. Al apuntar un gasto se guarda dónde estabais (aproximado, si el móvil da permiso) y el mapa lo agrupa por sitios.
+- Si los dos editáis el mismo gasto a la vez, al guardar la app enseña qué cambió la otra persona y elegís con qué quedaros.
 - **Buscador** por texto, importe y categoría, y **Deshacer** tras borrar.
 - **Escanear tickets** con la cámara, desde una foto del carrete o desde el **PDF** de la tienda. Se lee en el propio móvil; la foto no se sube. Antes de guardar, lo que puede estar mal leído sale **en amarillo** con su porqué: el total si no cuadra con los productos, la fecha si falta o es muy antigua, la tienda si no es una conocida y los productos con nombre o precio raros.
 - La app **rellena sola** categoría, pagador y reparto según el concepto, y ofrece los **gastos habituales** con un toque.
-- **Sin conexión** también se apunta: queda como «Sin subir» y se sube al volver la cobertura.
+- **Sin conexión** también se apunta: queda como «Sin subir» y se sube al volver la cobertura. Al guardar, el formulario se cierra al momento y el gasto ya sale en la lista.
 
 **Compra**
 - **Lista de la compra compartida** en tiempo real: cantidades, pasillos, recientes, habituales e historial.
@@ -34,6 +38,9 @@ La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Pers
 - **Dónde sale más barato**: compara los precios de cada tienda de los últimos 6 meses.
 
 **Presupuesto**
+- La **previsión de fin de mes** (desde el día 5, contando los fijos que faltan), con «¿De dónde sale?» para ver qué gastos usa y cuánto fiarse, y la **racha** de meses cumpliendo el presupuesto.
+- **Resúmenes**: historia del mes, resumen del mes y del año, evolución y PDF, todo junto en un botón.
+- **Retos de pareja** («súper por debajo de 300 €», «una semana sin pedir a domicilio»): uno propone desde «Proponer un reto», el otro acepta y la app va contando.
 - Límite mensual por categoría, que se mantiene entre meses, con aviso al 80, 90 o 100 %. La app **propone límites** según lo gastado los últimos 3 meses.
 - **Resumen del mes** en pantalla y **en PDF** para descargar: gasto del mes, cada categoría frente al mes anterior y a la media, gráfica de los últimos 6 meses, quién pagó, el saldo y los gastos más grandes. Se hace en el móvil (con [pdf-lib](https://pdf-lib.js.org)) y no se sube a ningún sitio.
 - **Huchas** comunes (objetivos de ahorro), que se pueden archivar y recuperar.
@@ -42,8 +49,9 @@ La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Pers
 
 **Personal** (solo lo ve quien lo apunta, ni la pareja)
 - Gastos e ingresos propios, fijos personales e **importación del extracto del banco** (Excel de BBVA).
-- **Tu coach**: nota del mes del 0 al 100, colchón de emergencia y comparación con tu mes normal.
+- **Tu coach** (plegado, se abre al tocarlo): nota del mes del 0 al 100, colchón de emergencia y comparación con tu mes normal.
 - **Límites por categoría** y **tendencia** con previsión de 3 meses, que también explica con qué meses se calcula y cuándo son pocos datos para fiarse.
+- Un gasto o ingreso personal también puede ser **extraordinario**: no cuenta para la tendencia, los límites sugeridos ni el coach.
 - **Lo que se repite**: suscripciones con su coste al mes y al año, cobros duplicados, renovaciones anuales, gastos hormiga y un simulador de ahorro. **Ordenar «Otros»** propone la categoría que falta.
 
 **Ajustes**
@@ -51,11 +59,12 @@ La barra de abajo tiene **Inicio · Gastos · Compra · + · Presupuesto · Pers
 - **Contraseña** (necesaria en iPhone para entrar desde la app instalada; también se puede entrar con el enlace del correo).
 - **Avisos en el móvil**: cuando la pareja apunta un gasto o reacciona, cuando un presupuesto llega a su aviso, los retos, los fijos de cada mañana y los resúmenes de la semana (lunes) y del mes (día 1). En iPhone solo con la app instalada.
 - **Apuntar al pagar con Apple Pay**: guía para crear el atajo de Cartera en el iPhone.
+- **Lo que usáis**: cada uno apaga en su móvil los retos, los deseos, el mapa, las historias o el coach si no los usa. No se borra nada y se vuelven a encender cuando quiera.
 - **Instalar en el móvil**, **Lo que la app hace sola**, **Ver novedades** y borrar el espacio o la cuenta.
 - **Tus datos**: resumen del mes en PDF (eligiendo el mes), exportar todo (Excel con una hoja por tabla, o JSON), copias de seguridad diarias, historial de cambios de los gastos (con «Recuperar» para lo borrado) y **errores de la app** (lo que ha fallado en el móvil de alguno de los dos en los últimos 90 días).
-- **Estado de la app** (solo quien administra la app: quien creó el espacio): versión publicada, migraciones al día, copias (la de cada noche y la semanal de GitHub), el trabajo de cada mañana, errores, avisos de cada uno y uso frente a los planes gratis. Además, cada error nuevo le llega como aviso al móvil al momento, y cada mañana otro si las copias llevan dos noches sin hacerse.
+- **Estado de la app** (solo quien administra la app: la primera persona que entró en el espacio, guardada en `automation.admin_user_id`): versión publicada, migraciones al día, copias (la de cada noche y la semanal de GitHub), el trabajo de cada mañana, errores, avisos de cada uno y uso frente a los planes gratis. Además, cada error nuevo le llega como aviso al móvil (como mucho uno cada 10 minutos; el resto, juntos en el aviso de la mañana), y cada mañana otro si las copias llevan dos noches sin hacerse.
 
-Además: tiempo real entre los dos móviles, tema «Jardín» con modo oscuro automático, animaciones suaves cuando pasa algo, carga por secciones (con buena cobertura se bajan todas al entrar), se instala como app (PWA) y se abre sin conexión con los datos de la última vez. Moneda: EUR.
+Además: tiempo real entre los dos móviles, tema «Jardín» con modo oscuro automático, animaciones suaves cuando pasa algo, carga por secciones (con buena cobertura se bajan todas al entrar), se instala como app (PWA) y se abre al momento con los datos guardados en el móvil, también sin conexión, y se pone al día por detrás. Moneda: EUR.
 
 ## Cómo está hecha
 
@@ -108,7 +117,7 @@ Cada archivo de [`supabase/migrations/`](supabase/migrations/) se ejecuta **una 
 ## Puesta en marcha (desde cero)
 
 1. **Crea un proyecto en Supabase** (plan Free, región UE, por ejemplo Frankfurt o París).
-2. En **SQL Editor**, pega y ejecuta, en orden, cada archivo de `supabase/migrations/` (de `0001` a `0012`).
+2. En **SQL Editor**, pega y ejecuta, en orden, cada archivo de `supabase/migrations/` (de `0001` a la última, ahora `0022`).
 3. Despliega la **Edge Function `avisar`** (**Edge Functions → Deploy a new function**, nombre `avisar`, con el código de [`supabase/functions/avisar/index.ts`](supabase/functions/avisar/index.ts)) y **desactiva Verify JWT** en sus ajustes: la llamada de cada mañana y la del atajo de Apple Pay no llevan sesión, y la propia función comprueba la sesión o la clave. Las claves para firmar los avisos se crean solas la primera vez.
 4. En **Authentication → URL Configuration**, pon como *Site URL* la dirección de la app (por ejemplo `https://gastos-xxx.vercel.app`) y añádela también en *Redirect URLs*. Para probar en local, añade `http://localhost:5173`.
 5. En **Project Settings → API** copia la *Project URL* y la clave *anon public*.
@@ -126,7 +135,7 @@ Cada archivo de [`supabase/migrations/`](supabase/migrations/) se ejecuta **una 
 
 Vercel publica solo cada cambio que llega a `main`. Si el cambio trae un archivo nuevo en `supabase/migrations/`, hay que ejecutarlo una vez en Supabase **antes** de fusionar, para que la base de datos ya tenga lo que la nueva versión necesita. Si cambia `supabase/functions/avisar/index.ts`, hay que volver a desplegar la función (manteniendo Verify JWT desactivado).
 
-Con el conector de Supabase activado en Claude, Claude puede aplicar la migración y desplegar la función directamente; si no, se pega el archivo en el **SQL Editor**.
+Las migraciones y el redespliegue de `avisar` los hace el dueño a mano: la migración se pega en el **SQL Editor**, y la función se vuelve a desplegar en **Edge Functions** pegando el archivo nuevo. Claude puede leer la base de datos con el conector de Supabase para comprobar que todo está aplicado, pero no cambiar producción. Ajustes → **Estado de la app** dice si falta alguna migración.
 
 ## El trabajo de cada mañana
 
