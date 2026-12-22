@@ -1,4 +1,5 @@
 import { reportError } from './errorLog';
+import { readOff } from './features';
 import { supabase } from './supabase';
 
 /*
@@ -101,7 +102,24 @@ export async function savePrefs(sub: PushSubscription, prefs: PushPrefs): Promis
     p_notify_budget: prefs.budget,
     p_notify_summary: prefs.summary,
   });
-  return error ? 'No se han podido guardar los avisos. Inténtalo de nuevo.' : null;
+  if (error) return 'No se han podido guardar los avisos. Inténtalo de nuevo.';
+  await syncMutedFeatures(sub);
+  return null;
+}
+
+/**
+ * Apunta en el servidor lo que este móvil tiene apagado en Ajustes → Lo que usáis, para que
+ * la función «avisar» no mande avisos de retos o historias a quien los ha apagado.
+ */
+export async function syncMutedFeatures(sub?: PushSubscription | null): Promise<void> {
+  try {
+    const current = sub ?? (await currentSubscription());
+    if (!current) return;
+    const { error } = await supabase.from('push_subscriptions').update({ muted: [...readOff()].sort() }).eq('endpoint', current.endpoint);
+    if (error) throw error;
+  } catch (err) {
+    reportError(err, 'guardar lo apagado en los avisos');
+  }
 }
 
 /** Deja de recibir avisos en este móvil. */

@@ -18,7 +18,8 @@ import PendingPayments from './views/PendingPayments';
 import { WhatsNewBanner } from './views/WhatsNew';
 import { flushPendingDeletes, useHiddenIds, withoutHidden } from './views/undo';
 import { withSaved } from './lib/justSaved';
-import { useFeatures, type Feature } from './lib/features';
+import { readOff, useFeatures, type Feature } from './lib/features';
+import { syncMutedFeatures } from './lib/push';
 import { Avatar, celebrate, DialogHost, Notice, Segmented, Sheet, Toaster } from './views/common';
 import { noteExpenses } from './views/motion';
 import type { HouseholdData } from './lib/useHousehold';
@@ -156,6 +157,12 @@ function Home({ userId, email }: { userId: string; email: string }) {
   const ready = state.status === 'ready';
   useEffect(() => {
     if (ready) preloadSections();
+  }, [ready]);
+
+  // Lo apagado en «Lo que usáis» antes de la 3.35.2 aún no estaba en el servidor: se apunta una vez.
+  useEffect(() => {
+    if (!ready || readOff().size === 0) return;
+    void syncMutedFeatures();
   }, [ready]);
 
   useEffect(() => {

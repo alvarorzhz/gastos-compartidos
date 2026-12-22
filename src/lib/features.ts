@@ -31,7 +31,8 @@ export function parseOff(raw: string | null): Set<Feature> {
   }
 }
 
-function readOff(): Set<Feature> {
+/** Lo apagado en este móvil (para que los avisos al móvil también se lo salten). */
+export function readOff(): Set<Feature> {
   try {
     return parseOff(localStorage.getItem(KEY));
   } catch {
@@ -54,6 +55,8 @@ export function setFeature(feature: Feature, on: boolean) {
     // Sin almacenamiento: dura hasta cerrar la app.
   }
   window.dispatchEvent(new Event(EVENT));
+  // Los avisos al móvil de lo apagado tampoco deben llegar: se apunta en el servidor.
+  void import('./push').then((m) => m.syncMutedFeatures());
 }
 
 /** Devuelve una función para saber si algo está encendido, y vuelve a pintar al cambiarlo. */

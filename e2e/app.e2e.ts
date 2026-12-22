@@ -283,7 +283,7 @@ test('Ajustes: errores de la app, verlos, borrarlos y apuntar uno nuevo', async 
 test('Ajustes → Estado de la app: solo para quien la administra, con lo que falla', async ({ page }) => {
   const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
   const health = {
-    checked_at: hoursAgo(0), db_bytes: 16 * 1024 * 1024, migration: '0022', users: 2,
+    checked_at: hoursAgo(0), db_bytes: 16 * 1024 * 1024, migration: '0023', users: 2,
     jobs: [{ name: 'gastos-cada-manana', schedule: '0 8 * * *', active: true, last_status: 'succeeded', last_start: hoursAgo(3), last_message: '1 row' }],
     automation: { scheduled: true, last_run_at: hoursAgo(3), last_result: '1 gasto fijo y 0 fijos personales', last_notified_at: hoursAgo(3), external_backup_at: null, external_backup_note: null },
     backups: { last_at: hoursAgo(5), count: 20 },
@@ -768,9 +768,10 @@ test('Ajustes → Lo que usáis: apagar el mapa quita su pestaña, y se vuelve a
 test('Inicio: lo que parece un gasto fijo sale en una línea y se abre al tocarlo', async ({ page }) => {
   const tables = sampleData();
   const now = new Date();
-  for (const back of [1, 2, 3]) {
-    const d = new Date(now.getFullYear(), now.getMonth() - back, 5);
-    const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-05`;
+  // El día 1 de este mes y de los dos anteriores: así el último cae siempre en los 45 días que mira la app.
+  for (const back of [0, 1, 2]) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
     tables.expenses.push({ ...tables.expenses[0], id: `e-alq-${back}`, amount_cents: 90000, spent_on, note: 'Alquiler', category_id: 'c-casa' });
   }
   await openApp(page, { tables });

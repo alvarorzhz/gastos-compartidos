@@ -1,5 +1,6 @@
 import { effectiveBudgets } from './budget';
 import { addDays, addMonths, monthOf } from './dates';
+import { ordinary } from './extraordinary';
 import { formatEuros } from './money';
 import { normalize } from './search';
 import type { Budget, Category, Challenge, Expense, SavingsContribution, SavingsGoal } from './types';
@@ -118,8 +119,10 @@ export function suggestChallenges(
   const period = monthPeriod(todayIso);
   const lastMonth = addMonths(period.starts_on, -1);
   const active = data.categories.filter((c) => !c.archived);
+  // Lo normal: un gasto extraordinario (una mudanza, una boda) no debe inventar un reto.
+  const usual = ordinary(data.expenses);
   const spentIn = (month: string, categoryId: string) =>
-    data.expenses.filter((e) => e.category_id === categoryId && monthOf(e.spent_on) === month).reduce((t, e) => t + e.amount_cents, 0);
+    usual.filter((e) => e.category_id === categoryId && monthOf(e.spent_on) === month).reduce((t, e) => t + e.amount_cents, 0);
 
   // 1. Tope: la categoría en la que más os pasasteis del presupuesto el mes pasado, o en la que más gastasteis.
   const limits = effectiveBudgets(lastMonth, data.budgets);
@@ -138,7 +141,7 @@ export function suggestChallenges(
 
   // 2. Días sin: pedir a domicilio, o la categoría de comer fuera.
   const since = addDays(todayIso, -60);
-  const recent = data.expenses.filter((e) => e.spent_on >= since);
+  const recent = usual.filter((e) => e.spent_on >= since);
   const delivery = DELIVERY.map((k) => ({ k, n: recent.filter((e) => normalize(e.note ?? '').includes(k)).length })).sort((a, b) => b.n - a.n)[0];
   const eatingOut = active.find((c) => EATING_OUT.test(normalize(c.name)) && recent.some((e) => e.category_id === c.id));
   const week = { starts_on: todayIso, ends_on: addDays(todayIso, 6) };
