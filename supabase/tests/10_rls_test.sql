@@ -312,6 +312,12 @@ select pg_temp.check((select notify_summary from push_subscriptions where endpoi
 select public.save_push_subscription('https://push.example.com/s', 'p', 'k', true, true);
 select pg_temp.check((select notify_summary from push_subscriptions where endpoint = 'https://push.example.com/s') = false, 'una app antigua no reactiva los resúmenes');
 
+-- Lo apagado en «Lo que usáis» (0023): cada móvil lo guarda en su fila, solo con nombres conocidos.
+update push_subscriptions set muted = array['retos', 'historias'] where endpoint = 'https://push.example.com/s';
+select public.save_push_subscription('https://push.example.com/s', 'p', 'k', true, true, true);
+select pg_temp.check((select muted from push_subscriptions where endpoint = 'https://push.example.com/s') = array['retos', 'historias'], 'volver a guardar los avisos no enciende lo apagado');
+select pg_temp.expect_error($$ update push_subscriptions set muted = array['otra'] where endpoint = 'https://push.example.com/s' $$);
+
 -- Trabajo de cada mañana: solo lo lanza el servidor y su clave no se lee.
 select pg_temp.expect_error($$ select public.run_automation() $$);
 select pg_temp.expect_error($$ select public.generate_recurring_for(household_id, current_date) from members limit 1 $$);
@@ -446,7 +452,7 @@ select pg_temp.check((select count(*) from backups where household_id = :'rhid' 
   and taken_at < now() - interval '14 days') between 5 and 6, 'los lunes viejos se quedan');
 select pg_temp.check((select min(taken_at) from backups where household_id = :'rhid') > now() - interval '57 days', 'lo de hace más de 8 semanas se borra');
 select pg_temp.check((select data ? 'challenges' and data ? 'expense_changes' and data ? 'wishes' and data ? 'wish_votes' from backups where household_id = :'rhid' order by taken_at desc limit 1), 'la copia lleva retos, historial y deseos');
-select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 22, 'migraciones registradas');
+select pg_temp.check((select count(*) from supabase_migrations.schema_migrations) = 23, 'migraciones registradas');
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-00000000000a', 'a@example.com');
 
@@ -476,7 +482,7 @@ delete from app_errors;
 
 -- Estado de la app y avisos de errores (0022): solo quien administra (A, que creó el espacio) ve el panel.
 select pg_temp.check(public.is_app_admin(), 'A administra la app');
-select pg_temp.check((public.app_health() -> 'errors' ->> 'total')::int = 0 and public.app_health() ->> 'migration' = '0022', 'A ve el estado de la app');
+select pg_temp.check((public.app_health() -> 'errors' ->> 'total')::int = 0 and public.app_health() ->> 'migration' = '0023', 'A ve el estado de la app');
 select pg_temp.check(jsonb_array_length(public.app_health() -> 'push') = 2, 'el panel enseña los avisos de los dos');
 insert into app_errors (household_id, message) values (:'rhid', 'Fallo por avisar');
 select pg_temp.check((select notified_at is null from app_errors where message = 'Fallo por avisar'), 'el error nuevo queda por avisar');

@@ -84,7 +84,7 @@ export default function HealthPanel() {
 
   if (health === undefined) return <p className="muted small">Mirando cómo está todo…</p>;
   if (health === null) {
-    return <Notice kind="warn">No se ha podido leer el estado. Si acabas de actualizar, falta aplicar en Supabase la migración 0022.</Notice>;
+    return <Notice kind="warn">No se ha podido leer el estado. Si acabas de actualizar, falta aplicar en Supabase la última migración.</Notice>;
   }
 
   const checks = healthChecks(health, { now: new Date(), appVersion: APP_VERSION, deployedVersion: deployed });

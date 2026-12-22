@@ -50,6 +50,13 @@ interface Sub {
   notify_expenses: boolean;
   notify_budget: boolean;
   notify_summary?: boolean;
+  /** Lo que ese móvil ha apagado en Ajustes → Lo que usáis (migración 0023). */
+  muted?: string[] | null;
+}
+
+/** ¿Quiere ese móvil avisos de esto? Lo apagado en «Lo que usáis» no se avisa. */
+export function wants(sub: { muted?: string[] | null }, feature: 'retos' | 'historias'): boolean {
+  return !(sub.muted ?? []).includes(feature);
 }
 
 export interface Message {
@@ -295,9 +302,10 @@ async function challengeNotice(admin: SupabaseClient, userId: string, challengeI
   if (c.accepted_at == null && c.proposed_by === userId && fresh(c.created_at)) moment = 'proposed';
   else if (c.accepted_at != null && c.proposed_by === partner.user_id && fresh(c.accepted_at)) moment = 'accepted';
   else return 0;
-  const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', partner.user_id);
-  if (!subs?.length) return 0;
-  await send(admin, subs as Sub[], challengeMessage(moment, c.title as string, me.display_name as string));
+  const { data } = await admin.from('push_subscriptions').select('*').eq('user_id', partner.user_id);
+  const subs = ((data ?? []) as Sub[]).filter((s) => wants(s, 'retos'));
+  if (!subs.length) return 0;
+  await send(admin, subs, challengeMessage(moment, c.title as string, me.display_name as string));
   return subs.length;
 }
 
@@ -513,8 +521,9 @@ async function dailyFor(admin: SupabaseClient, h: string, today: string) {
     const flag = moment === 'end' ? { notified_end: true, notified_mid: true } : { notified_mid: true };
     const { data: claimed } = await admin.from('challenges').update(flag).eq('id', c.id).eq(moment === 'end' ? 'notified_end' : 'notified_mid', false).select('id');
     if (!claimed?.length) continue;
-    await send(admin, summarySubs, challengeMessage(moment, c.title as string));
-    sent += summarySubs.length;
+    const challengeSubs = summarySubs.filter((s) => wants(s, 'retos'));
+    await send(admin, challengeSubs, challengeMessage(moment, c.title as string));
+    sent += challengeSubs.length;
   }
   const [y, m, d] = today.split('-').map(Number);
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 1 = lunes
@@ -589,13 +598,14 @@ async function dailyFor(admin: SupabaseClient, h: string, today: string) {
     const rows = await spentIn(`${year}-01-01`, `${y}-01-01`);
     if (rows.length > 0 && (await firstTime(admin, h, 'year', year))) {
       const total = rows.reduce((t, r) => t + r.amount_cents, 0);
-      await send(admin, summarySubs, {
+      const storySubs = summarySubs.filter((s) => wants(s, 'historias'));
+      await send(admin, storySubs, {
         title: `Vuestro ${year}, en historia ✨`,
         body: `${fmt(total)} en común en ${rows.length} gastos. Lo que más, mes a mes, vuestro sitio favorito… Ábrelo en Inicio.`,
         tag: 'año-' + year,
         url: '/',
       });
-      sent += summarySubs.length;
+      sent += storySubs.length;
     }
   }
   return sent;

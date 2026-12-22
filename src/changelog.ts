@@ -18,6 +18,15 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.35.2',
+    date: '2026-12-22',
+    changes: [
+      { kind: 'correccion', text: 'Si apagas los retos o las historias en Ajustes → Lo que usáis, ya no te llegan sus avisos al móvil.' },
+      { kind: 'correccion', text: 'Los retos que propone la app ya no cuentan los gastos extraordinarios: una mudanza no os pone un tope raro el mes siguiente.' },
+      { kind: 'correccion', text: 'En el resumen del año, el mes en que empezasteis a usar la app (a medias) ya no sale como «el mes más tranquilo».' },
+    ],
+  },
+  {
     version: '3.35.1',
     date: '2026-12-12',
     changes: [

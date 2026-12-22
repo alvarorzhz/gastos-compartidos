@@ -8,7 +8,7 @@ import { STALE_HOURS } from './backupHealth';
  */
 
 /** La última migración que esta versión de la app espera tener en Supabase. */
-export const EXPECTED_MIGRATION = '0022';
+export const EXPECTED_MIGRATION = '0023';
 
 /** Límites del plan gratis de Supabase (diciembre de 2026). */
 export const SUPABASE_FREE_DB_BYTES = 500 * 1024 * 1024;
