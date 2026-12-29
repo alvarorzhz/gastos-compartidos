@@ -768,9 +768,11 @@ test('Ajustes → Lo que usáis: apagar el mapa quita su pestaña, y se vuelve a
 test('Inicio: lo que parece un gasto fijo sale en una línea y se abre al tocarlo', async ({ page }) => {
   const tables = sampleData();
   const now = new Date();
-  for (const back of [1, 2, 3]) {
-    const d = new Date(now.getFullYear(), now.getMonth() - back, 5);
-    const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-05`;
+  // El día 1 de este mes y de los dos anteriores: con el día 5 de los tres meses anteriores, a
+  // final de mes el último quedaba a más de 45 días y la prueba fallaba según la fecha.
+  for (const back of [0, 1, 2]) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
     tables.expenses.push({ ...tables.expenses[0], id: `e-alq-${back}`, amount_cents: 90000, spent_on, note: 'Alquiler', category_id: 'c-casa' });
   }
   await openApp(page, { tables });

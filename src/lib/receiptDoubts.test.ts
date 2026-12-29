@@ -75,4 +75,10 @@ describe('receiptDoubts', () => {
     expect([...d.lines.keys()]).toEqual([0]);
     expect(d.lines.get(0)).toContain('no cuadran');
   });
+
+  it('marca la cifra cambiada para cuadrar aunque ya cuadre el total', () => {
+    const d = receiptDoubts(guess({ lines: [{ name: 'FRAMBUESA', cents: 600, quantity: 1, corrected: true }, { name: 'PAN BARRA', cents: 400, quantity: 1 }] }), '2026-11-02');
+    expect([...d.lines.keys()]).toEqual([0]);
+    expect(d.lines.get(0)).toContain('cifra');
+  });
 });

@@ -18,6 +18,14 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.35.3',
+    date: '2026-12-29',
+    changes: [
+      { kind: 'correccion', text: 'Tickets con foto: el total ya no sale con cifras de menos (un «53,10» leído como «3,10») cuando los productos suman mucho más.' },
+      { kind: 'correccion', text: 'Si los productos no cuadran con el total por una cifra mal leída (un 7 que sale como 1), la app la corrige y te la marca para que la mires.' },
+    ],
+  },
+  {
     version: '3.35.1',
     date: '2026-12-12',
     changes: [

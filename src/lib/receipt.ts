@@ -22,6 +22,8 @@ export interface ReceiptLine {
   quantity: number;
   /** La cantidad por el precio por unidad no da el importe de la línea: algo está mal leído. */
   priceMismatch?: true;
+  /** Se cambió una cifra que la lectura suele confundir (un 7 leído como 1…) para que cuadre con el total. */
+  corrected?: true;
 }
 
 // Tiendas habituales y la categoría por defecto que les corresponde.
@@ -96,7 +98,7 @@ const QTY_LINE = new RegExp(`^(?:\\S{1,2}\\s+)?${QTY.source}`);
  * "Importe: …") y la suma de los productos debe dar lo mismo: como la lectura de una foto falla
  * a veces en algún número, gana el importe que más veces coincide.
  */
-function findTotal(lines: string[], itemsSum: number | null): { cents: number | null; certainty: number } {
+function findTotal(lines: string[], itemsSum: number | null, itemCount = 0): { cents: number | null; certainty: number } {
   const norm = lines.map(normalize);
   const strong: number[] = [];
   const payment: number[] = [];
@@ -132,6 +134,12 @@ function findTotal(lines: string[], itemsSum: number | null): { cents: number | 
       const here = amountsIn(lines[i]);
       if (here.length) payment.push(here[here.length - 1]);
     }
+  }
+  // Con varios productos leídos, un «total» que no llega ni a la mitad de lo que suman es un
+  // importe al que la lectura le comió cifras (el TOTAL en letra doble: «53,10» → «3,10»).
+  if (itemsSum != null && itemCount >= 3) {
+    const tooSmall = (v: number) => v < itemsSum / 2;
+    for (const list of [strong, payment]) for (let i = list.length - 1; i >= 0; i--) if (tooSmall(list[i])) list.splice(i, 1);
   }
   const votes = new Map<number, number>();
   const vote = (v: number, w: number) => votes.set(v, (votes.get(v) ?? 0) + w);
@@ -287,10 +295,13 @@ function linesFrom(lines: string[], norm: string[], start: number, { leadingQty,
     }
     pendingName = null;
     if (letters(name) < 3) continue;
-    if (statedQty != null && !negative) {
-      const checked = checkUnitPrice(lines[i], amounts, statedQty, units != null);
+    // Sin columna «Cnt.», un número delante del nombre y dos importes (Mercadona con foto:
+    // "6 PAPEL HUMEDO WC 1,55 9,30") también es cantidad × precio y se comprueba igual.
+    const leading = statedQty == null && !qtyBelow && amounts.length >= 2 && cleaned.quantity > 1 ? cleaned.quantity : null;
+    if ((statedQty ?? leading) != null && !negative) {
+      const checked = checkUnitPrice(lines[i], amounts, (statedQty ?? leading)!, units != null);
       if (checked) {
-        out.push({ name, cents: checked.cents, quantity: statedQty, ...(checked.mismatch ? { priceMismatch: true as const } : {}) });
+        out.push({ name, cents: checked.cents, quantity: (statedQty ?? leading)!, ...(checked.mismatch ? { priceMismatch: true as const } : {}) });
         continue;
       }
     }
@@ -397,7 +408,7 @@ export function parseReceipt(text: string, todayIso: string): ReceiptGuess {
   const merchant = findMerchant(lines);
   const items = findLines(lines);
   const sum = items.length >= 2 ? items.reduce((a, l) => a + l.cents, 0) : null;
-  const { cents: total, certainty } = findTotal(lines, sum);
+  const { cents: total, certainty } = findTotal(lines, sum, items.length);
   return {
     amountCents: total,
     totalCertainty: certainty,
@@ -420,16 +431,83 @@ export function bestReading(readings: ReceiptGuess[]): ReceiptGuess | null {
   const best = [...readings].sort((a, b) => score(b) - score(a))[0];
   if (best.linesMatchTotal) return best;
   // El total: el que más lecturas repiten y, si no, el que se leyó de un sitio más fiable.
+  // Un total que no llega a la mitad de lo que suman los productos es un importe mal leído.
+  const bestSum = best.lines.reduce((a, l) => a + l.cents, 0);
+  const plausible = (v: number) => best.lines.length < 3 || v >= bestSum / 2;
   const votes = new Map<number, number>();
-  for (const r of readings) if (r.amountCents != null) votes.set(r.amountCents, (votes.get(r.amountCents) ?? 0) + 10 + r.totalCertainty);
+  for (const r of readings) if (r.amountCents != null && plausible(r.amountCents)) votes.set(r.amountCents, (votes.get(r.amountCents) ?? 0) + 10 + r.totalCertainty);
   const [total] = [...votes.entries()].sort((a, b) => b[1] - a[1])[0] ?? [best.amountCents];
+  const lines = total != null ? correctDigits(best.lines, total) : null;
+  const certainties = readings.filter((r) => r.amountCents === total).map((r) => r.totalCertainty);
   return {
     ...best,
     amountCents: total,
-    totalCertainty: Math.max(...readings.filter((r) => r.amountCents === total).map((r) => r.totalCertainty)),
+    lines: lines ?? best.lines,
+    linesMatchTotal: lines != null,
+    totalCertainty: certainties.length ? Math.max(...certainties) : best.totalCertainty,
     date: best.date ?? readings.find((r) => r.date)?.date ?? null,
     // Mejor una tienda reconocida (trae su categoría) que la primera línea de texto.
     merchant: (best.categoryName ? best.merchant : readings.find((r) => r.categoryName)?.merchant) ?? best.merchant ?? readings.find((r) => r.merchant)?.merchant ?? null,
     categoryName: best.categoryName ?? readings.find((r) => r.categoryName)?.categoryName ?? null,
   };
+}
+
+/** Cifras que la lectura de una foto confunde entre sí (en los dos sentidos). */
+const DIGIT_MIXUPS: Record<string, string[]> = { '0': ['8'], '1': ['7'], '3': ['8'], '5': ['6'], '6': ['5', '8'], '7': ['1'], '8': ['0', '3', '6'] };
+
+/** Cada forma de leer un importe cambiando una o dos cifras confundibles, con lo que cambia y cuántas cifras toca. */
+function digitVariants(cents: number): { cents: number; cost: number }[] {
+  const s = String(cents);
+  const out: { cents: number; cost: number }[] = [];
+  const walk = (t: string, from: number, cost: number) => {
+    for (let i = from; i < t.length; i++) {
+      for (const d of DIGIT_MIXUPS[t[i]] ?? []) {
+        if (i === 0 && d === '0') continue;
+        const next = t.slice(0, i) + d + t.slice(i + 1);
+        out.push({ cents: Number(next), cost: cost + 1 });
+        if (cost === 0) walk(next, i + 1, 1);
+      }
+    }
+  };
+  walk(s, 0, 0);
+  return out;
+}
+
+/**
+ * Si la suma de los productos no da el total por poco, busca la cifra mal leída: un 7 que salió
+ * como 1, un 8 como 3… Solo cambia uno o dos productos (tres cifras como mucho) y solo si hay una
+ * única forma más sencilla de cuadrar; si no, no toca nada (null). Lo cambiado queda marcado para
+ * revisarlo. Devuelve las líneas ya cuadradas con el total, o null si no se ha podido.
+ */
+export function correctDigits(lines: ReceiptLine[], total: number): ReceiptLine[] | null {
+  const sum = lines.reduce((a, l) => a + l.cents, 0);
+  const diff = total - sum;
+  if (lines.length < 3) return null;
+  if (diff === 0) return lines;
+  if (Math.abs(diff) > total / 2) return null;
+  const options = lines.map((l) => (l.cents > 0 && !l.corrected ? digitVariants(l.cents) : []));
+  let bestCost = Infinity;
+  let found: Map<number, number>[] = [];
+  const consider = (cost: number, change: Map<number, number>) => {
+    if (cost > 3 || cost > bestCost) return;
+    if (cost < bestCost) {
+      bestCost = cost;
+      found = [];
+    }
+    const key = [...change].sort((x, y) => x[0] - y[0]).join(';');
+    if (!found.some((f) => [...f].sort((x, y) => x[0] - y[0]).join(';') === key)) found.push(change);
+  };
+  options.forEach((opts, i) => {
+    for (const a of opts) {
+      if (a.cents - lines[i].cents === diff) consider(a.cost, new Map([[i, a.cents]]));
+      for (let j = i + 1; j < lines.length; j++) {
+        for (const b of options[j]) {
+          if (a.cents - lines[i].cents + b.cents - lines[j].cents === diff) consider(a.cost + b.cost, new Map([[i, a.cents], [j, b.cents]]));
+        }
+      }
+    }
+  });
+  if (found.length !== 1) return null;
+  const [change] = found;
+  return lines.map((l, i) => (change.has(i) ? { ...l, cents: change.get(i)!, corrected: true as const } : l));
 }
