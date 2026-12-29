@@ -16,6 +16,9 @@ import type { HouseholdData } from './useHousehold';
 const monthWord = (month: string) => formatMonth(month).split(' ')[0].toLowerCase();
 
 /** Los 12 meses del año ("2026" → "2026-01-01" … "2026-12-01"). */
+/** Si el primer gasto de la app es después de este día, ese mes no cuenta como el más tranquilo. */
+const FIRST_MONTH_GRACE_DAYS = 7;
+
 export function monthsOfYear(year: string): string[] {
   return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-01`);
 }
@@ -65,7 +68,10 @@ export function yearStory(data: HouseholdData, me: string, year: string, items: 
   const active = months.filter((m) => m.cents > 0);
   if (active.length >= 2) {
     const top = active.reduce((a, b) => (b.cents > a.cents ? b : a));
-    const finished = active.filter((m) => !(partial && m.month === currentMonth) && m.month !== top.month);
+    // El mes en que empezasteis a usar la app, si fue ya avanzado, no es «tranquilo»: está a medias.
+    const first = data.expenses.reduce<string | null>((min, e) => (min == null || e.spent_on < min ? e.spent_on : min), null);
+    const startedLate = first != null && Number(first.slice(8, 10)) > FIRST_MONTH_GRACE_DAYS ? monthOf(first) : null;
+    const finished = active.filter((m) => !(partial && m.month === currentMonth) && m.month !== top.month && m.month !== startedLate);
     const low = finished.length ? finished.reduce((a, b) => (b.cents < a.cents ? b : a)) : null;
     slides.push({ kind: 'months', months, top, low });
   }

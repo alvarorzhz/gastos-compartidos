@@ -94,6 +94,16 @@ describe('yearStory', () => {
     expect(months.low).toBeNull();
   });
 
+  it('el mes en que empezasteis a medias no sale como el más tranquilo', () => {
+    const data = household([exp('Súper', '2026-10-18', 9000), exp('Súper', '2026-11-05', 62000), exp('Súper', '2026-12-08', 40000)]);
+    const months = find(yearStory(data, 'a', '2026', [], '2027-01-02').slides, 'months')!;
+    expect(months.top).toEqual({ month: '2026-11-01', cents: 62000 });
+    expect(months.low).toEqual({ month: '2026-12-01', cents: 40000 });
+    // Si se empezó en la primera semana del mes, ese mes sí cuenta.
+    const early = household([exp('Súper', '2026-10-03', 9000), exp('Súper', '2026-11-05', 62000), exp('Súper', '2026-12-08', 40000)]);
+    expect(find(yearStory(early, 'a', '2026', [], '2027-01-02').slides, 'months')!.low).toEqual({ month: '2026-10-01', cents: 9000 });
+  });
+
   it('cuenta los meses dentro del presupuesto', () => {
     const budgets: Budget[] = [{ household_id: 'h', category_id: 'Súper', month: '2026-01-01', amount_cents: 30000 }];
     const data = household([

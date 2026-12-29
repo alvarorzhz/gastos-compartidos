@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDaysIso, addMonth, backupStaleText, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, errorsMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody, settleReminder,
+  addDaysIso, addMonth, backupStaleText, balanceSentence, budgetAlertText, challengeHalfway, challengeMessage, errorsMessage, expenseMessage, field, joinList, madridDate, monthName, parseBody, settleReminder, wants,
   type NewExpense,
 } from './index';
 
@@ -181,5 +181,14 @@ describe('avisos de errores y del servidor', () => {
     expect(backupStaleText('2026-12-11T03:00:00Z', now)).toBeNull();
     expect(backupStaleText('2026-12-09T08:00:00Z', now)).toBeNull();
     expect(backupStaleText('2026-12-08T03:00:00Z', now)).toContain('hace 3 días');
+  });
+});
+
+describe('wants', () => {
+  it('se salta lo que ese móvil apagó en «Lo que usáis»', () => {
+    expect(wants({}, 'retos')).toBe(true);
+    expect(wants({ muted: null }, 'historias')).toBe(true);
+    expect(wants({ muted: ['historias'] }, 'retos')).toBe(true);
+    expect(wants({ muted: ['retos', 'mapa'] }, 'retos')).toBe(false);
   });
 });

@@ -98,4 +98,15 @@ describe('suggestChallenges', () => {
     const result = suggestChallenges('2026-11-05', { categories: [cat('super', 'Supermercado')], expenses: [exp('super', '2026-10-05', 31500)], budgets: [], goals: [], contributions: [] });
     expect(result).toEqual([expect.objectContaining({ kind: 'cap', amount_cents: 28000 })]);
   });
+  it('los gastos extraordinarios no cuentan para proponer retos', () => {
+    const big = { ...exp('casa', '2026-10-10', 90000), extraordinary: true };
+    const result = suggestChallenges('2026-11-05', {
+      categories: [cat('super', 'Supermercado'), cat('casa', 'Casa')],
+      expenses: [exp('super', '2026-10-05', 31500), exp('casa', '2026-10-02', 2000), big],
+      budgets: [{ household_id: 'h', category_id: 'casa', month: '2026-10-01', amount_cents: 10000 }],
+      goals: [],
+      contributions: [],
+    });
+    expect(result).toEqual([expect.objectContaining({ kind: 'cap', category_id: 'super', amount_cents: 28000 })]);
+  });
 });
