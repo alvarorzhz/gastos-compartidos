@@ -159,7 +159,7 @@ function Home({ userId, email }: { userId: string; email: string }) {
     if (ready) preloadSections();
   }, [ready]);
 
-  // Lo apagado en «Lo que usáis» antes de la 3.35.2 aún no estaba en el servidor: se apunta una vez.
+  // Lo apagado en «Lo que usáis» antes de la 3.35.4 aún no estaba en el servidor: se apunta una vez.
   useEffect(() => {
     if (!ready || readOff().size === 0) return;
     void syncMutedFeatures();

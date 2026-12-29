@@ -18,12 +18,20 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
-    version: '3.35.2',
-    date: '2026-12-22',
+    version: '3.35.4',
+    date: '2026-12-29',
     changes: [
       { kind: 'correccion', text: 'Si apagas los retos o las historias en Ajustes → Lo que usáis, ya no te llegan sus avisos al móvil.' },
       { kind: 'correccion', text: 'Los retos que propone la app ya no cuentan los gastos extraordinarios: una mudanza no os pone un tope raro el mes siguiente.' },
       { kind: 'correccion', text: 'En el resumen del año, el mes en que empezasteis a usar la app (a medias) ya no sale como «el mes más tranquilo».' },
+    ],
+  },
+  {
+    version: '3.35.3',
+    date: '2026-12-29',
+    changes: [
+      { kind: 'correccion', text: 'Tickets con foto: el total ya no sale con cifras de menos (un «53,10» leído como «3,10») cuando los productos suman mucho más.' },
+      { kind: 'correccion', text: 'Si los productos no cuadran con el total por una cifra mal leída (un 7 que sale como 1), la app la corrige y te la marca para que la mires.' },
     ],
   },
   {

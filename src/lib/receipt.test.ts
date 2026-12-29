@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bestReading, parseReceipt, type ReceiptGuess } from './receipt';
+import { bestReading, correctDigits, parseReceipt, type ReceiptGuess } from './receipt';
 import { CARREFOUR_TEXT } from './receipt.carrefour.fixture';
 import { DIA_OCR_1, DIA_OCR_2 } from './receipt.dia.fixture';
 import { LECLERC_OCR, LECLERC_TEXT } from './receipt.leclerc.fixture';
+import { MERCADONA_FOTO_1, MERCADONA_FOTO_2, MERCADONA_FOTO_3 } from './receipt.mercadona-foto.fixture';
 import { MERCADONA_TEXT_1, MERCADONA_TEXT_2 } from './receipt.mercadona.fixture';
 
 const TODAY = '2026-10-13';
@@ -279,5 +280,40 @@ TOTAL 2,80`;
     const r = parseReceipt(text, '2026-11-16');
     expect(r.lines[0]).toMatchObject({ name: 'YOGUR NATURAL', cents: 180, quantity: 3, priceMismatch: true });
     expect(r.lines[1].priceMismatch).toBeUndefined();
+  });
+});
+
+describe('ticket de Mercadona leído con foto', () => {
+  const readings = [MERCADONA_FOTO_1, MERCADONA_FOTO_2, MERCADONA_FOTO_3].map((t) => parseReceipt(t, '2026-12-29'));
+
+  it('no se queda con un total al que le faltan cifras («53,10» leído como «3,10»)', () => {
+    expect(readings.map((r) => r.amountCents)).not.toContain(310);
+    expect(bestReading(readings)).toMatchObject({ amountCents: 5310, date: '2026-12-29', merchant: 'Mercadona' });
+  });
+
+  it('saca los 18 productos y arregla los dos 7 leídos como 1 para que cuadre', () => {
+    const r = bestReading(readings)!;
+    expect(r.linesMatchTotal).toBe(true);
+    expect(r.lines).toHaveLength(18);
+    expect(r.lines.reduce((a, l) => a + l.cents, 0)).toBe(5310);
+    expect(r.lines.find((l) => l.name.startsWith('PAPEL HIGI'))).toMatchObject({ cents: 375, corrected: true });
+    expect(r.lines.find((l) => l.name === 'FRAMBUESA')).toMatchObject({ cents: 277, corrected: true });
+    expect(r.lines.find((l) => l.name === 'PAPEL HUMEDO WC')).toEqual({ name: 'PAPEL HUMEDO WC', cents: 930, quantity: 6 });
+    expect(r.lines.filter((l) => l.corrected)).toHaveLength(2);
+  });
+
+  it('solo cambia cifras si hay una única forma sencilla de cuadrar', () => {
+    const l = (cents: number) => ({ name: 'X', cents, quantity: 1 });
+    // 1,15 → 1,75: un solo cambio posible.
+    expect(correctDigits([l(115), l(200), l(240)], 615)?.map((x) => x.cents)).toEqual([175, 200, 240]);
+    // 1,10 y 2,10 → cualquiera de los dos daría +0,60: no se toca nada.
+    expect(correctDigits([l(110), l(210), l(240)], 620)).toBeNull();
+    // Lejos del total: no es una cifra mal leída.
+    expect(correctDigits([l(100), l(200), l(300)], 2000)).toBeNull();
+  });
+
+  it('comprueba cantidad × precio aunque el ticket no tenga columna «Cnt.»', () => {
+    const r = parseReceipt('Descripción P. Unit Imp.(€)\n6 PAPEL HUMEDO WC 1,55 3,30\n1 PAN 1,00\nTOTAL 10,30', '2026-12-29');
+    expect(r.lines[0]).toMatchObject({ quantity: 6, priceMismatch: true });
   });
 });
