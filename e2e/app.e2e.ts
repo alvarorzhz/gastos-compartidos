@@ -283,7 +283,7 @@ test('Ajustes: errores de la app, verlos, borrarlos y apuntar uno nuevo', async 
 test('Ajustes → Estado de la app: solo para quien la administra, con lo que falla', async ({ page }) => {
   const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
   const health = {
-    checked_at: hoursAgo(0), db_bytes: 16 * 1024 * 1024, migration: '0022', users: 2,
+    checked_at: hoursAgo(0), db_bytes: 16 * 1024 * 1024, migration: '0023', users: 2,
     jobs: [{ name: 'gastos-cada-manana', schedule: '0 8 * * *', active: true, last_status: 'succeeded', last_start: hoursAgo(3), last_message: '1 row' }],
     automation: { scheduled: true, last_run_at: hoursAgo(3), last_result: '1 gasto fijo y 0 fijos personales', last_notified_at: hoursAgo(3), external_backup_at: null, external_backup_note: null },
     backups: { last_at: hoursAgo(5), count: 20 },
