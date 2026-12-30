@@ -99,6 +99,7 @@ test('un gasto todo de la pareja se guarda entero para ella', async ({ page }) =
   await page.getByText('Todo de Bea').click();
   await expect(page.getByText(/Es solo de Bea y lo pagas tú/)).toBeVisible();
   await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await page.getByRole('button', { name: /^Sí, es de/ }).click();
 
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST expenses')?.body).toMatchObject({ amount_cents: 2000, paid_by: expect.any(String), owed_cents: 2000 });
 });
@@ -250,6 +251,7 @@ test('sin conexión: el gasto se queda pendiente y se sube al volver', async ({ 
   await page.getByLabel('Importe').fill('4,20');
   await page.getByLabel(/Concepto/).fill('Churros');
   await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await page.getByRole('button', { name: /^Sí, es de/ }).click();
   await tabs(page).getByRole('button', { name: 'Gastos', exact: true }).click();
   await expect(page.getByText('Churros')).toBeVisible();
   await expect(page.getByText(/sin subir|pendiente de subir/i).first()).toBeVisible();
@@ -685,6 +687,7 @@ test('nuevo gasto: guarda dónde estabais si el móvil da permiso', async ({ pag
   await page.getByLabel('Importe').fill('3,20');
   await page.getByLabel(/Concepto/).fill('Café');
   await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await page.getByRole('button', { name: /^Sí, es de/ }).click();
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST expenses')?.body).toMatchObject({ note: 'Café', lat: 40.4168, lng: -3.7038 });
 });
 
@@ -693,6 +696,7 @@ test('nuevo gasto: sin permiso de ubicación se guarda igual, sin sitio', async 
   await tabs(page).getByRole('button', { name: 'Añadir gasto' }).click();
   await page.getByLabel('Importe').fill('3,20');
   await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await page.getByRole('button', { name: /^Sí, es de/ }).click();
   await expect.poll(() => fake.writes.find((w) => w.what === 'POST expenses')?.body).toBeTruthy();
   expect(fake.writes.find((w) => w.what === 'POST expenses')?.body).not.toHaveProperty('lat');
 });
@@ -796,4 +800,17 @@ test('nuevo gasto: se puede marcar como extraordinario y sale en la lista', asyn
   await page.getByRole('button', { name: 'Guardar gasto' }).click();
   await expect.poll(() => fake.tables.expenses.find((e) => e.note === 'Mudanza')?.extraordinary).toBe(true);
   await expect(page.getByText('Extraordinario').first()).toBeVisible();
+});
+
+test('nuevo gasto: si se queda en la categoría por defecto sin parecer de ella, pregunta al guardar', async ({ page }) => {
+  const fake = await openApp(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ana');
+  await tabs(page).getByRole('button', { name: 'Añadir gasto' }).click();
+  await page.getByLabel('Importe').fill('35');
+  await page.getByLabel(/Concepto/).fill('Pili');
+  await page.getByRole('button', { name: 'Guardar gasto' }).click();
+  await expect(page.getByText(/¿Seguro que es de/)).toBeVisible();
+  expect(fake.writes.some((w) => w.what === 'POST expenses')).toBe(false);
+  await page.getByRole('button', { name: 'Ocio', exact: true }).click();
+  await expect.poll(() => fake.writes.find((w) => w.what === 'POST expenses')?.body).toMatchObject({ note: 'Pili', category_id: 'c-ocio' });
 });

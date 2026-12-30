@@ -18,6 +18,14 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.36.0',
+    date: '2026-12-30',
+    changes: [
+      { kind: 'nuevo', text: 'Si apuntas un gasto y se queda en Casa (la categoría que sale por defecto) sin que parezca de Casa, la app te lo pregunta al guardar: «¿Seguro que es de Casa? «Restaurante Pili» parece de Restaurantes». Lo cambias de un toque o le dices que sí.' },
+      { kind: 'mejora', text: 'La categoría se propone sola con más palabras escritas a mano: «cena», «gasolina», «luz», «médico», «cine»…' },
+    ],
+  },
+  {
     version: '3.35.4',
     date: '2026-12-29',
     changes: [
