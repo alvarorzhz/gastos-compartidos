@@ -865,6 +865,8 @@ button.row-main:active:not(:disabled) { transform: none; }
 .notice-success { background: var(--positive-soft); }
 .notice-success > .icon { color: var(--positive); }
 .notice button { flex: none; }
+.notice .category-check { margin-top: var(--s2); }
+.notice .category-check .chip { flex: none; }
 .settle-reminder .settle-icon { font-size: 1.35rem; line-height: 1; }
 .settle-reminder strong { display: block; font-size: var(--fs-md); }
 .settle-reminder p { margin: 2px 0 0; }

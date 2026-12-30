@@ -53,9 +53,61 @@ export function suggestForNote(
     };
   }
 
-  const guessed = guessCategory(note);
+  const guessed = guessCategory(note) ?? guessFromWords(n);
   const category = guessed && ctx.categories.find((c) => !c.archived && normalize(c.name) === normalize(guessed));
   return category ? { categoryId: category.id, paidBy: null, split: null, from: 'rules' } : null;
+}
+
+// Palabras que se escriben a mano (no salen en el banco) → categoría común.
+const WORDS: { match: RegExp; category: string }[] = [
+  { match: /\b(cena|cenar|almuerzo|desayuno|merienda|aperitivo|vermu|vermut|copas?|canas|tapas|pinchos|menu del dia|brunch|hamburguesa|pizza|comer fuera|comida fuera)\b/, category: 'Restaurantes' },
+  { match: /\b(gasolina|gasoil|diesel|combustible|taxi|tren|autobus|bus|metro|vuelos?|avion|billetes? de|zona azul)\b/, category: 'Transporte' },
+  { match: /\b(super|supermercado|compra semanal|fruteria|carniceria|pescaderia|panaderia)\b/, category: 'Supermercado' },
+  { match: /\b(medico|medicinas?|medicamentos?|analisis|vacunas?|gafas|lentillas)\b/, category: 'Salud' },
+  { match: /\b(luz|agua|gas|internet|fibra|telefono|hipoteca|comunidad|ibi|basuras?)\b/, category: 'Facturas' },
+  { match: /\b(limpieza|muebles?|lavadora|nevera|frigorifico|sofa|colchon|reforma|fontanero|electricista|bombillas?|menaje|decoracion|cortinas?|sabanas|toallas|ferreteria|plantas?|mudanza)\b/, category: 'Casa' },
+  { match: /\b(cine|concierto|entradas|partido|futbol|bolera|escape room|teatro)\b/, category: 'Ocio' },
+];
+
+/** Categoría por palabras sueltas de un concepto escrito a mano ("cena con Ana" → Restaurantes). */
+export function guessFromWords(normalized: string): string | null {
+  return WORDS.find((r) => r.match.test(normalized))?.category ?? null;
+}
+
+/**
+ * Categoría que suelen llevar los gastos que comparten alguna palabra con este concepto
+ * ("Pili" apuntado otras veces en Restaurantes → "Cena en Pili" también). Hace falta que
+ * salga al menos 2 veces y 2 de cada 3 en la misma categoría.
+ */
+function categoryFromPastWords(n: string, usable: Expense[]): string | null {
+  const words = new Set(n.split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 4));
+  if (words.size === 0) return null;
+  const hits = usable.filter((e) => normalize(e.note!).split(/[^a-z0-9ñ]+/).some((w) => words.has(w))).map((e) => e.category_id);
+  const top = mostCommon(hits);
+  return top && top.count >= 2 && top.count * 3 >= hits.length * 2 ? top.value : null;
+}
+
+/**
+ * Al guardar un gasto nuevo que se ha quedado en la categoría que sale por defecto (nadie la ha
+ * elegido): ¿hay algo que diga que de verdad es de esa? Si no, devuelve la que parece mejor
+ * (o null si no se sabe) para avisar antes de guardar. Devuelve undefined si todo cuadra.
+ */
+export function checkDefaultCategory(
+  note: string,
+  categoryId: string,
+  ctx: { expenses: Expense[]; categories: Pick<Category, 'id' | 'name' | 'archived'>[]; members: Member[]; me: string },
+): { betterId: string | null } | undefined {
+  const n = normalize(note);
+  const active = ctx.categories.filter((c) => !c.archived);
+  const byName = (name: string | null) => (name ? active.find((c) => normalize(c.name) === normalize(name))?.id ?? null : null);
+  const usable = ctx.expenses.filter((e) => e.note && active.some((c) => c.id === e.category_id));
+  const guesses = [
+    n.length >= 3 ? suggestForNote(note, ctx)?.categoryId ?? null : null,
+    byName(guessFromWords(n)),
+    n ? categoryFromPastWords(n, usable) : null,
+  ].filter((g): g is string => g != null);
+  if (guesses.includes(categoryId)) return undefined;
+  return { betterId: guesses[0] ?? null };
 }
 
 /** El valor que más se repite; si hay empate, el que sale antes (el más reciente). */

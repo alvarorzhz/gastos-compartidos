@@ -22,7 +22,7 @@ import { matchTicket, prettyTicketName, ticketNewItems } from '../lib/shoppingPr
 import { ShoppingContext, ShoppingItemsContext } from '../lib/useShopping';
 import { TicketItems } from './shopping/TicketItems';
 import { doubtCount, receiptDoubts, type ReceiptDoubts } from '../lib/receiptDoubts';
-import { suggestForNote } from '../lib/suggest';
+import { checkDefaultCategory, suggestForNote } from '../lib/suggest';
 import type { PaymentPrefill } from '../lib/payments';
 import { conflictTitle, editState } from '../lib/editConflict';
 import { expenseDiff } from '../lib/history';
@@ -56,6 +56,10 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
   const [amount, setAmount] = useState(source ? centsToInput(source.amount_cents) : prefill?.amountCents != null ? centsToInput(prefill.amountCents) : '');
   const [date, setDate] = useState(initialDate);
   const [categoryId, setCategoryId] = useState(source?.category_id ?? activeCategories[0]?.id ?? '');
+  // La que sale por defecto en un gasto nuevo: si se guarda en ella sin que nada lo diga, se avisa.
+  const [defaultCategoryId] = useState(source ? null : categoryId);
+  /** Aviso al guardar: la categoría se ha quedado la de por defecto y no parece la buena. */
+  const [categoryCheck, setCategoryCheck] = useState<{ betterId: string | null } | null>(null);
   const [paidBy, setPaidBy] = useState(source?.paid_by ?? me);
   const [note, setNote] = useState(source?.note ?? prefill?.note ?? '');
   const [split, setSplit] = useState(() => (source ? splitFromExpense(source, me) : HALF));
@@ -145,6 +149,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
 
   function changeNote(text: string) {
     setNote(text);
+    setCategoryCheck(null);
     suggestFrom(text);
   }
 
@@ -226,19 +231,35 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
     setError(null);
   }
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  /** Desde el aviso de categoría: se guarda en la elegida (o en la que estaba, ya confirmada). */
+  function saveIn(id: string) {
+    touched.current.category = true;
+    setCategoryId(id);
+    setCategoryCheck(null);
+    void save(undefined, id);
+  }
+
+  async function save(e?: FormEvent, confirmedCategory?: string) {
+    e?.preventDefault();
+    const chosenCategory = confirmedCategory ?? categoryId;
     const cents = parseEuros(amount);
     setBadAmount(cents == null);
     if (cents == null) return setError(amount.trim() ? 'Ese importe no es válido. Escríbelo así: 12,50' : 'Escribe cuánto ha costado, por ejemplo 12,50');
-    if (!categoryId) return setError('Elige una categoría');
+    if (!chosenCategory) return setError('Elige una categoría');
     if (!date) return setError('Elige una fecha');
     const owed = owedFromSplit(split, cents, paidBy === me);
     if (owed === 'invalid') {
       setMoreOpen(true);
       return setError(split.mode === 'percent' ? 'El porcentaje debe estar entre 0 y 100' : 'Tu parte no puede ser mayor que el importe');
     }
-    const fields = { amount_cents: cents, category_id: categoryId, paid_by: paidBy, owed_cents: owed, note: note.trim() || null };
+    // Gasto nuevo en la categoría de por defecto sin que nada diga que es de esa: se pregunta antes.
+    // Volver a pulsar «Guardar» con el aviso a la vista es decir que sí.
+    if (!template && !expense && !confirmedCategory && !categoryCheck && !touched.current.category && chosenCategory === defaultCategoryId) {
+      const check = checkDefaultCategory(note, chosenCategory, { expenses: data.expenses, categories: activeCategories, members: data.members, me });
+      if (check) return setCategoryCheck(check);
+    }
+    setCategoryCheck(null);
+    const fields = { amount_cents: cents, category_id: chosenCategory, paid_by: paidBy, owed_cents: owed, note: note.trim() || null };
     // Solo se manda el viaje si se usa (así no hace falta para quien no tenga viajes).
     const eventFields = eventId ? { event_id: eventId } : expense?.event_id ? { event_id: null } : {};
     // Igual con extraordinario: solo se manda si está marcado o si lo estaba.
@@ -484,6 +505,37 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
   // Un fijo se repite cada mes: no tiene sentido marcarlo como extraordinario.
   const showExtra = !template && !frequency;
 
+  /** «¿Seguro que es de Casa?»: la mejor propuesta primero, las demás categorías y quedarse como está. */
+  function categoryCheckNotice() {
+    const current = activeCategories.find((c) => c.id === categoryId);
+    if (!categoryCheck || !current) return null;
+    const better = activeCategories.find((c) => c.id === categoryCheck.betterId);
+    const concept = note.trim();
+    const others = [...(better ? [better] : []), ...activeCategories.filter((c) => c.id !== current.id && c.id !== better?.id)];
+    return (
+      <div aria-live="polite">
+        <Notice kind="warn">
+          <p className="small">
+            <strong>¿Seguro que es de {current.name}?</strong>{' '}
+            {better
+              ? `Por el concepto, «${concept}» parece de ${better.name}.`
+              : concept
+                ? `No sé de qué es «${concept}» y se ha quedado en ${current.name}, que es la que sale por defecto.`
+                : `No has elegido categoría y se ha quedado en ${current.name}, que es la que sale por defecto.`}
+          </p>
+          <div className="chips category-check" role="group" aria-label="¿Dónde lo guardo?">
+            {others.map((c) => (
+              <button key={c.id} type="button" className={'chip' + (c.id === better?.id ? ' selected' : '')} onClick={() => saveIn(c.id)} disabled={busy}>
+                {c.id === better?.id ? `Guardar en ${c.name}` : c.name}
+              </button>
+            ))}
+            <button type="button" className="chip" onClick={() => saveIn(current.id)} disabled={busy}>Sí, es de {current.name}</button>
+          </div>
+        </Notice>
+      </div>
+    );
+  }
+
   return (
     <Sheet
       title={title}
@@ -492,6 +544,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
       footer={
         <>
           {error && <p className="error" role="alert">{error}</p>}
+          {categoryCheckNotice()}
           <div className="row">
             {(expense || template) && (
               <button type="button" className="danger" onClick={remove} disabled={busy} aria-label={template ? 'Borrar gasto fijo' : 'Borrar gasto'}>
@@ -624,7 +677,7 @@ export default function ExpenseForm({ data, me, reload, refresh, expense, templa
             <div className="category-grid">
               {activeCategories.map((c) => (
                 <label key={c.id} className={categoryId === c.id ? 'selected' : ''}>
-                  <input type="radio" name={formId + '-cat'} checked={categoryId === c.id} onChange={() => { touched.current.category = true; setCategoryId(c.id); }} />
+                  <input type="radio" name={formId + '-cat'} checked={categoryId === c.id} onChange={() => { touched.current.category = true; setCategoryId(c.id); setCategoryCheck(null); }} />
                   <CategoryIcon name={c.name} size="sm" />
                   <span className="cat-name">{c.name}</span>
                 </label>

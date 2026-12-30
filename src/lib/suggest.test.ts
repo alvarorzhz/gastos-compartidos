@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestForNote } from './suggest';
+import { checkDefaultCategory, suggestForNote } from './suggest';
 import type { Expense, Member } from './types';
 
 let n = 0;
@@ -55,5 +55,35 @@ describe('suggestForNote', () => {
   it('ignora categorías archivadas y textos cortos', () => {
     expect(suggestForNote('Lo de siempre', ctx([exp('Lo de siempre', 'viejo', 'a', '2026-10-01')]))).toBeNull();
     expect(suggestForNote('me', ctx([exp('me', 'super', 'a', '2026-10-01')]))).toBeNull();
+  });
+});
+
+describe('checkDefaultCategory', () => {
+  const cats = [
+    { id: 'casa', name: 'Casa', archived: false },
+    { id: 'rest', name: 'Restaurantes', archived: false },
+    { id: 'coche', name: 'Transporte', archived: false },
+  ];
+  const c = (expenses: Expense[]) => ({ expenses, categories: cats, members, me: 'a' });
+
+  it('avisa si el concepto parece de otra categoría', () => {
+    expect(checkDefaultCategory('Restaurante Pili', 'casa', c([]))).toEqual({ betterId: 'rest' });
+    expect(checkDefaultCategory('Cena con Ana', 'casa', c([]))).toEqual({ betterId: 'rest' });
+  });
+
+  it('aprende de las palabras de otras veces ("Pili" se apuntó en Restaurantes)', () => {
+    const list = [exp('Comida en Pili', 'rest', 'a', '2026-10-01'), exp('Pili', 'rest', 'b', '2026-11-01')];
+    expect(checkDefaultCategory('Cumple en Pili', 'casa', c(list))).toEqual({ betterId: 'rest' });
+  });
+
+  it('avisa sin propuesta si no sabe de qué es o no hay concepto', () => {
+    expect(checkDefaultCategory('Pili', 'casa', c([]))).toEqual({ betterId: null });
+    expect(checkDefaultCategory('', 'casa', c([]))).toEqual({ betterId: null });
+  });
+
+  it('no avisa si algo dice que sí es de Casa', () => {
+    expect(checkDefaultCategory('Ikea', 'casa', c([]))).toBeUndefined();
+    expect(checkDefaultCategory('Sábanas nuevas', 'casa', c([]))).toBeUndefined();
+    expect(checkDefaultCategory('Regalo tía', 'casa', c([exp('Regalo tía', 'casa', 'a', '2026-10-01')]))).toBeUndefined();
   });
 });
